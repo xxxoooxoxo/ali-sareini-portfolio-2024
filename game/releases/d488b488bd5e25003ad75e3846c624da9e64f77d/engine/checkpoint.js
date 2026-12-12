@@ -67,4 +67,5 @@ export function addCheckpoint(world) {
     beacon.rotation.y = time*1.55;
     mat.opacity = .81+.13*Math.sin(time*2.1);
   });
+  return group;
 }

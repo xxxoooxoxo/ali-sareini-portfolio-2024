@@ -1,18 +1,24 @@
-// Every person in the game: the player and the bystanders share one Blender-authored body, skeleton and set of clips.
-// The player keeps the authored leather outfit (assets/ali). Bystanders are dressed from the people kit
-// (assets/people): the same body with its clothes coloured per person, another face on the same head, and hair or a hat
-// fitted to that head. Poses that the clips do not cover (sitting, holding, reaching) are set on the bones.
+// The leather player, the Demo Day founders and the bystanders use different
+// meshes on the same skeleton. All three sample Ali_Animated's movement clips.
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 import { aliModelBase64 } from './ali-asset.js';
 import { peopleKitBase64 } from './people-asset.js';
 import { PORTRAIT_TEXTURE, NPC_FACES } from './portrait-assets.js';
+import { aliDemoGLB, amayrDemoGLB } from './founder-assets.js';
 import { drawTex } from './look.js';
 import { jumpProgress } from './movement.js';
 
 const unpack = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
-const [hero, kit] = await Promise.all([new GLTFLoader().parseAsync(unpack(aliModelBase64), ''), new GLTFLoader().parseAsync(unpack(peopleKitBase64), '')]);
+const loadRig = bytes => new GLTFLoader().parseAsync(unpack(bytes), '');
+const [hero, kit, aliDemo, amayrDemo] = await Promise.all(
+  [aliModelBase64, peopleKitBase64, aliDemoGLB, amayrDemoGLB].map(loadRig)
+);
+const founders = {
+  ali: { scene:aliDemo.scene, source:'Ali_DemoDay.blend' },
+  amayr: { scene:amayrDemo.scene, source:'Amayr_DemoDay.blend' },
+};
 const wrap = (n, d) => ((n % d) + d) % d;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -99,7 +105,7 @@ export function gaitAt(speed, running = speed > MEET) {
 
 // ---------------------------------------------------------------- the kit
 const KIT = {};
-kit.scene.traverse((o) => { if (o.isSkinnedMesh) KIT[o.name] = o; });
+kit.scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) KIT[o.name] = o; });
 const REGION = { TORSO: 1, SLEEVE: 2, TRIM: 3, ZIP: 4, INNER: 5, BELT: 6, BUCKLE: 7, LEGS: 8, HANDS: 9, SHOE: 10, SOLE: 11, HEM: 12, COAT: 13, SKIRT: 14 };
 const bodySource = KIT.People_Body.geometry;
 // The body has two UV sets. The shading sheet says which one it is drawn with; the other names each vertex's garment
@@ -137,6 +143,88 @@ const bodyMaterial = new THREE.MeshLambertMaterial({ map: shade, vertexColors: t
 bodyMaterial.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=2.0;'); };
 bodyMaterial.customProgramCacheKey = () => 'people-body-r1';
 ownColourFill(bodyMaterial);
+
+// The room's broad shadow map misses small gaps between a moving hand and
+// the shirt. Estimate the soft contact shadow at the posed cloth vertices.
+function shadeShirt(mesh, bones) {
+  const points = [bones.LeftHandIndex1, bones.RightHandIndex1, bones.Head];
+  const centres = points.map(() => new THREE.Vector3());
+  mesh.onBeforeRender = () => {
+    points.forEach((bone, i) => centres[i].setFromMatrixPosition(bone.matrixWorld));
+  };
+  const material = new THREE.MeshLambertMaterial({
+    map:mesh.material.map, vertexColors:true, side:THREE.DoubleSide,
+  });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.contactPoints = { value:centres };
+    shader.vertexShader = 'uniform vec3 contactPoints[3];\n' + shader.vertexShader.replace(
+      '#include <skinning_vertex>', `#include <skinning_vertex>
+      vec3 cloth = (modelMatrix * vec4(transformed, 1.)).xyz;
+      vec3 below = cloth + vec3(0., .055, 0.);
+      float handGap = min(distance(below, contactPoints[0]), distance(below, contactPoints[1]));
+      float collarGap = distance(cloth, contactPoints[2]);
+      vColor.rgb *= (.76 + .24*smoothstep(.045, .235, handGap))
+                  * (.80 + .20*smoothstep(.061, .187, collarGap));`
+    );
+  };
+  material.customProgramCacheKey = () => 'founder-tee';
+  mesh.material = ownColourFill(material);
+}
+
+// The Blender exports contain calibrated sRGB fabric and skin maps.
+// Convert their linear vertex paint once to the game's display-space palette.
+for (const {scene} of Object.values(founders)) {
+  scene.traverse(mesh => {
+    if (!(mesh instanceof THREE.SkinnedMesh)) return;
+    const {map} = mesh.material;
+    if (map) map.colorSpace = THREE.NoColorSpace;
+    const paint = mesh.geometry.attributes.color;
+    if (paint) {
+      const rgb = new THREE.Color();
+      for (let i=0; i<paint.count; i++) {
+        rgb.fromBufferAttribute(paint,i).convertLinearToSRGB();
+        paint.setXYZ(i,rgb.r,rgb.g,rgb.b);
+      }
+    }
+    const base = {map, vertexColors:Boolean(paint)};
+    // Soft skin highlights and a much smaller glint on the metal. Keep
+    // cotton matte so the projection light doesn't wash out the print.
+    const skin = /_(Face|Ears|Neck|Arms|Hands)$/.test(mesh.name);
+    const hardware = /_(Watches|Microphone|Insignia)$/.test(mesh.name);
+    mesh.material = ownColourFill(skin || hardware
+      ? new THREE.MeshPhongMaterial({...base, shininess:skin ? 12 : 32,
+          specular:skin ? new THREE.Color(.021,.015,.011) : new THREE.Color(.073,.069,.063)})
+      : new THREE.MeshLambertMaterial(base));
+    mesh.material.side = THREE.DoubleSide;
+  });
+}
+
+// Both Ali exports have identical inverse bind matrices. Trim the leather
+// model once at the last cuff loop and bind the detailed hands to its rig.
+const jacket = hero.scene.getObjectByName('Ali_Body');
+const handSource = aliDemo.scene.getObjectByName('Ali_Hands');
+if (jacket instanceof THREE.SkinnedMesh && handSource instanceof THREE.SkinnedMesh) {
+  const geo = jacket.geometry, positions = geo.attributes.position, index = geo.index;
+  // The jacket uses a six-sided cuff at each wrist. Give those loops
+  // clearance over the higher-resolution hands through the wrist bend.
+  for (let i=0; i<positions.count; i++) {
+    const x=positions.getX(i), y=positions.getY(i), z=positions.getZ(i);
+    if (Math.abs(x)>.68 && Math.abs(x)<.71) {
+      positions.setXYZ(i, Math.sign(x)*.699, 1.46+(y-1.46)*1.57, .031+(z-.031)*1.48);
+    }
+  }
+  const keep = [];
+  for (let i=0; i<index.count; i+=3) {
+    const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+    if (Math.max(Math.abs(positions.getX(a)),Math.abs(positions.getX(b)),Math.abs(positions.getX(c))) < .71) {
+      keep.push(a,b,c);
+    }
+  }
+  geo.setIndex(keep);
+  const hands = handSource.clone();
+  hands.bind(jacket.skeleton, jacket.bindMatrix);
+  jacket.parent.add(hands);
+}
 
 const SHORT_TOPS = ['jacket', 'leather'];                                 // end at the waist, so the belt and the shirt under them show
 const ZIPPED = ['jacket', 'leather', 'hoodie', 'puffer'];
@@ -283,7 +371,14 @@ const point = new THREE.Vector3(), quat = new THREE.Quaternion();
 
 export class Figure {
   constructor(look = {}) {
-    this.look = { skin: [195, 151, 117], hair: [40, 30, 24], top: [65, 85, 104], bottom: [57, 62, 73], shoes: [62, 57, 51], height: 1.8, build: 'm', physique: 'regular', face: 0, hairStyle: 'short', topStyle: 'tee', bottomStyle: 'pants', scarf: false, portrait: null, glasses: false, ...look };
+    /** @type {{
+     * skin:number[], hair:number[], top:number[], bottom:number[], shoes:number[], height:number,
+     * build:string, physique:string, face:number, hairStyle:string, topStyle:string, bottomStyle:string,
+     * scarf:boolean, glasses:boolean, portrait:string|null, outfit:string|null, model?:string,
+     * age?:string, variant?:number, sleeveLength?:string, hairLength?:string, headShape?:string,
+     * hat?:number[], hood?:boolean, scarfColor?:number[], bag?:string, bagColor?:number[], idleStyle?:string
+     * }} */
+    this.look = { skin: [195, 151, 117], hair: [40, 30, 24], top: [65, 85, 104], bottom: [57, 62, 73], shoes: [62, 57, 51], height: 1.8, build: 'm', physique: 'regular', face: 0, hairStyle: 'short', topStyle: 'tee', bottomStyle: 'pants', scarf: false, portrait: null, glasses: false, outfit: null, ...look };
     const l = this.look;
     if (l.hairStyle === 'bob') l.hairLength = 'bob';
     if (l.hairStyle === 'long' && l.hairLength === 'bob') l.hairStyle = 'bob';
@@ -296,26 +391,36 @@ export class Figure {
     if (!Object.hasOwn(look, 'height') && l.physique === 'stocky') l.height = 1.72;
     if (l.age === 'child' && !Object.hasOwn(look, 'height')) l.height = 1.25;
     if (l.height < 1.45) l.age = 'child';
-    this.hero = l.portrait === 'ali';
-    if (this.hero) l.model = 'ali-leather';
+    const founder = l.outfit === 'nautilus' ? founders[l.portrait] : null;
+    this.founder = Boolean(founder);
+    this.hero = l.portrait === 'ali' && !founder;
+    if (founder) l.model = l.portrait+'-demo-day';
+    else if (this.hero) l.model = 'ali-leather';
     this.root = new THREE.Group();
     this.root.userData.lookKey = JSON.stringify(l);
-    this.root.name = this.hero ? 'Ali' : 'Pedestrian';
-    this.root.userData.modelSource = this.hero ? 'Ali_Animated.blend' : 'People_Kit.blend';
+    this.root.name = l.portrait === 'ali' ? 'Ali' : 'Pedestrian';
+    this.root.userData.modelSource = founder?.source ?? (this.hero ? 'Ali_Animated.blend' : 'People_Kit.blend');
     // For the game, which finds people by walking the scene. Not enumerable, so copying userData leaves it out.
     Object.defineProperty(this.root.userData, 'figure', { value: this, enumerable: false });
     this.root.scale.setScalar(l.height / (this.hero ? 1.806 : HEIGHT));
-    this.rig = clone(this.hero ? hero.scene : kit.scene);
+    this.rig = clone((founder || (this.hero ? hero : kit)).scene);
     this.root.add(this.rig);
     this.meshes = []; this.bones = {}; this.triangleCount = 0; this.held = {};
-    this.rig.traverse((o) => { if (o.isBone) this.bones[o.name.replace('mixamorig', '')] = o; });
-    if (this.hero) this.dressHero(); else this.dressPerson();
+    this.joints = {};
+    this.rig.traverse(o => {
+      if (o instanceof THREE.Bone) {
+        this.bones[o.name.replace('mixamorig', '')] = o;
+        this.joints[o.name] = o;
+      }
+    });
+    if (founder) this.dressFounder();
+    else if (this.hero) this.dressHero();
+    else this.dressPerson();
     for (const mesh of this.meshes) { mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; this.triangleCount += (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3; }
     this.mesh = this.meshes[0]; this.head = this.bones.Head; this.pelvis = this.bones.Hips; this.spine = this.bones.Spine;
     this.arms = ['Left', 'Right'].map((side) => ({ shoulder: this.bones[side + 'Arm'], elbow: this.bones[side + 'ForeArm'], hand: this.bones[side + 'Hand'] }));
     this.legs = ['Left', 'Right'].map((side) => ({ hip: this.bones[side + 'UpLeg'], knee: this.bones[side + 'Leg'], foot: this.bones[side + 'Foot'] }));
     if (l.age === 'child') this.head.scale.multiplyScalar(1.34);
-    this.joints = {}; this.rig.traverse((o) => { if (o.isBone) this.joints[o.name] = o; });
     this.turned = new Map(); this.moved = new Map();
     this.idleShift = (Math.abs(Math.trunc(l.variant ?? l.face ?? 0)) % 7) * 0.57;
     this.dt = 0; this.cycle = 0; this.speed = 0;
@@ -326,14 +431,81 @@ export class Figure {
     this.armRest = this.restPose.filter(([bone]) => /(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand)$/.test(bone.name));
     this.findSoles();
     this.ankleHeight = this.root.worldToLocal(this.bones.LeftFoot.getWorldPosition(new THREE.Vector3())).y;
-    if (!this.hero || l.scarf) this.addExtras();
+    if ((!this.hero && !founder) || l.scarf) this.addExtras();
     this.idle(0);
   }
 
   // ------------------------------------------------------------ dressing
+  dressFounder() {
+    this.rig.traverse(o => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      if (o.name.endsWith('_Face')) this.faceMesh = o;
+      if (o.name.endsWith('_Eyes')) this.eyes = o;
+      if (o.name === 'Ali_Hands') this.freeHands = o;
+      if (o.name.endsWith('_Tee')) shadeShirt(o, this.bones);
+      this.meshes.push(o);
+    });
+  }
+
+  // Offset the shared leather-jacket clips for a short-sleeved pose. Turn
+  // about the actor's axes, even while the parent shoulder is swinging.
+  relaxShoulders(idle, running) {
+    const rootTurn = this.root.getWorldQuaternion(new THREE.Quaternion());
+    const parent = new THREE.Quaternion(), local = new THREE.Vector3();
+    const turn = (bone, x, y, z) => {
+      const angle = local.set(x,y,z).length();
+      if (!angle) return;
+      bone.parent.getWorldQuaternion(parent);
+      local.normalize().applyQuaternion(rootTurn).applyQuaternion(parent.invert());
+      bone.quaternion.premultiply(quat.setFromAxisAngle(local, angle));
+    };
+    for (let i = 0; i < 2; i++) {
+      const sign = i ? -1 : 1;
+      const { shoulder, elbow, hand } = this.arms[i];
+      const drop = .064 + (.042 + sign*.021)*idle;
+      turn(shoulder.parent, 0, 0, -sign*drop);
+      // Compensate at the humerus so the upper arm clears the ribs. Let one
+      // elbow sit farther back and bring the forearms forward by different amounts.
+      turn(shoulder, (.135+sign*.067)*idle, sign*.03*idle, sign*(drop+.126*idle+.021));
+      turn(elbow, -(.26+sign*.024)*idle, 0, -sign*.194*idle);
+      turn(hand, .037*idle, -sign*(.24*idle+.135), sign*.028*idle);
+    }
+    if (this.freeHands) {
+      const { morphTargetInfluences: grip, morphTargetDictionary: keys } = this.freeHands;
+      grip[keys.Curl] = .11 + .54*running - .065*idle;
+    }
+  }
+
+  expression(time, smile, speech = 0) {
+    if (!this.faceMesh) return;
+    const { morphTargetDictionary: keys, morphTargetInfluences: pose } = this.faceMesh;
+    // Close the lids to a shared seam and relax the cheeks during the blink.
+    const phase = wrap(time, this.freeHands ? 4.73 : 3.89);
+    const blink = smooth(2.13, 2.19, phase) * (1 - smooth(2.23, 2.34, phase));
+    pose[keys.Blink] = blink;
+    pose[keys.Squint] = smile * (1 - blink) * .64;
+    pose[keys.Smile] = clamp(smile);
+    pose[keys.JawOpen] = clamp(speech);
+    pose[keys.Pucker] = clamp(speech * (.34 + .32*Math.sin(14*time)));
+    pose[keys.BrowRaise] = .14 + .08*Math.sin(1.64*time) + .43*speech;
+    // Gaze shifts precede the slower movement of the head.
+    const glance = this.freeHands ? 1.27 : .96;
+    const gaze = .54*Math.tanh(5*Math.sin(glance*time+.25)) + .13*Math.sin(3.1*time);
+    const { morphTargetDictionary: eyes, morphTargetInfluences: look } = this.eyes;
+    look[eyes.LookLeft] = Math.max(0, -gaze);
+    look[eyes.LookRight] = Math.max(0, gaze);
+  }
+
   dressHero() {
     this.rig.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.name === 'Ali_Hands') {
+        this.freeHands = o;
+        o.material = new THREE.MeshLambertMaterial({vertexColors:true, color:new THREE.Color(.76,.76,.75), side:THREE.DoubleSide});
+        o.material.userData.characterMaterial = true;
+        this.meshes.push(o);
+        return;
+      }
       o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: 0xffffff });
       if (o.material.map) o.material.map.colorSpace = THREE.NoColorSpace;
       // The leather atlas bottoms out at 10–20 / 255. Under a tree the
@@ -357,7 +529,7 @@ export class Figure {
 
   dressPerson() {
     const l = this.look, parts = {};
-    this.rig.traverse((o) => { if (o.isSkinnedMesh) parts[o.name] = o; });
+    this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) parts[o.name] = o; });
     const female = l.build === 'f', child = l.age === 'child';
     const body = parts.People_Body, head = parts.People_Head;
     body.geometry = bodyGeometry(l); body.material = bodyMaterial;
@@ -445,6 +617,9 @@ export class Figure {
         done.set(bone, before + weight);
       }
     }
+    if ((this.founder || this.hero) && this.restPose) {
+      this.relaxShoulders(weights.Idle?.[0] ?? 0, (weights.Jog?.[0] ?? 0) + (weights.Sprint?.[0] ?? 0));
+    }
     this.rig.position.set(0, 0, 0); this.seated = false;
     this.root.updateMatrixWorld(true);
   }
@@ -454,7 +629,7 @@ export class Figure {
   // The vertices that touch the ground when standing. They are the same for everyone who shares a body mesh.
   findSoles() {
     this.root.updateMatrixWorld(true);
-    const bodies = this.meshes.filter((m) => this.hero || m.name === 'People_Body');
+    const bodies = this.meshes.filter((m) => this.founder ? m.name.endsWith('_Sneakers') : m.name === (this.hero ? 'Ali_Body' : 'People_Body'));
     if (bodies.some((m) => !soleSamples.has(m.geometry.attributes.position))) {
       const heights = bodies.map((mesh) => {
         mesh.skeleton.update();
@@ -842,6 +1017,7 @@ export class Figure {
     return this.carryGrips();
   }
   // On the ground: legs out, cross-legged (2 or 'cross-legged') or leaning back (1, 3 or 'recline').
+  /** @param {number | 'cross-legged' | 'recline'} variant */
   sit(variant = 0) {
     this.stand(); this.setHipHeight(0.11);
     const crossed = variant === 'cross-legged' || variant === 2, reclined = variant === 'recline' || variant === 3 || variant === 1;
@@ -917,6 +1093,7 @@ export class Figure {
       hand.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), roll)); this.root.updateMatrixWorld(true);
     }
   }
+  /** @param {'left' | 'right' | 0 | 1} hand */
   hold(thing, hand = 'right') {
     const i = hand === 'left' || hand === 0 ? 0 : 1;
     const tilt = ['book', 'newspaper'].includes(thing) ? 0.55 : thing === 'phone' ? 0.15 : 0;

@@ -19,6 +19,10 @@ export const you = {
 // What you wear in a chapter, where it differs from the look above.
 export const wardrobe = {
   dartmouth: { topStyle: 'coat', top: [52, 58, 74], hairStyle: 'beanie', scarf: true, scarfColor: [184, 60, 36] },
+  yc: {
+    outfit: 'nautilus', hairStyle: 'wavy', hair: [59, 39, 29], skin: [216, 165, 140],
+    idleStyle: 'relaxed', physique: 'slim', topStyle: 'tee', top: [237, 240, 246], bottom: [36, 38, 43], shoes: [224, 222, 215],
+  },
 };
 
 // The phone doubles as the personal site's profile and navigation.
@@ -34,7 +38,7 @@ export const profile = {
 export const chapters = [
   { id: 'uva', title: 'The Lawn', name: 'UVA', sub: 'Undergrad · Charlottesville, VA', ink: '#ffd288', destination: 'Rotunda' },
   { id: 'dartmouth', title: 'Winter Carnival', name: 'Dartmouth', sub: "Master’s · Hanover, NH", ink: '#c5def0', destination: 'Baker Library' },
-  { id: 'yc', title: 'Tuesday Dinner', name: 'Y Combinator', sub: 'The batch', ink: '#ffc08a', destination: 'Demo Day' },
+  { id: 'yc', title: 'Demo Day', name: 'Y Combinator', sub: 'Nautilus · S25', ink: '#ff9955', destination: 'The stage' },
   { id: 'sf', title: 'Fort Point', name: 'San Francisco', sub: 'Golden Gate Bridge', ink: '#b6e5cf', destination: 'Nautilus' },
   { id: 'office', title: '525 Brannan', name: 'Nautilus', sub: 'San Francisco · Suite 410', ink: '#82e2ea', destination: 'My desk' },
 ];
@@ -77,8 +81,7 @@ export const memories = {
     { at: [0, -72], within: 9, text: 'Baker Library' },
   ],
   yc: [
-    { at: [0, 5], within: 6, text: 'The Dinner Hall' },
-    { at: [0, -12.5], within: 4, text: 'Demo Day' },
+    { at: [0, -10.7], within: 3.1, text: 'Nautilus' },
   ],
   sf: [
     { at: [-192, 74], within: 5, text: 'The Golden Gate' },

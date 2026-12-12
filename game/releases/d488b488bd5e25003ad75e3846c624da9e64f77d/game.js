@@ -141,13 +141,14 @@ async function startGame(BUILDERS, first, loading) {
   actionMark.scale.set(.68, .45, 1);
 
   const composeFrame = makeConsoleFrame(renderer);
+  let checkpoint;
   // The city circuit is its own scene, drawn through the same console frame.
   const draw = () => composeFrame(driving ? { scene: driving.scene } : world, camera);
 
   // Render the same instant without floating action markers. Restore them
   // even when the browser declines a canvas readback.
   function takePhoto() {
-    const markers = [actionMark, world.scene.getObjectByName('Chapter checkpoint'),
+    const markers = [actionMark, checkpoint,
       world.scene.getObjectByName('Souvenir glint')].filter(marker => marker?.visible);
     try {
       for (const marker of markers) marker.visible = false;
@@ -242,10 +243,16 @@ async function startGame(BUILDERS, first, loading) {
     if (shot.on) {
       if (!shot.held) shot.t += dt;
       const { ahead, right } = input.axes();
-      if (!shot.held && (shot.t > seconds || ahead || right || input.lookX || input.lookY)) shot.on = false;
+      if (!shot.held && (shot.t > seconds || ahead || right || input.lookX || input.lookY)) {
+        shot.on = false;
+        // A cutaway stages the player away from their playable start. Cut back
+        // to the follow camera without flying through the audience.
+        if (o.actor) { shot.blend = 1; camera.fov = world.fov; camera.zoom = zoomFor(); camera.updateProjectionMatrix(); return; }
+      }
       const k = Math.min(1, shot.t / seconds);
       from.set(o.pos[0] + drift[0] * k, o.pos[1] + drift[1] * k, o.pos[2] + drift[2] * k);
-      camera.position.copy(from); camera.lookAt(aim.set(o.look[0] + turn[0] * k, o.look[1] + turn[1] * k, o.look[2] + turn[2] * k));
+      const look = !wide && o.portraitLook ? o.portraitLook : o.look;
+      camera.position.copy(from); camera.lookAt(aim.set(look[0] + turn[0] * k, look[1] + turn[1] * k, look[2] + turn[2] * k));
       shot.pos.copy(camera.position); shot.quat.copy(camera.quaternion); shot.fov = o.fov ?? world.fov;
       const zoom = zoomFor(o.wideZoom);
       if (camera.fov !== shot.fov || camera.zoom !== zoom) { camera.fov = shot.fov; camera.zoom = zoom; camera.updateProjectionMatrix(); }
@@ -329,7 +336,7 @@ async function startGame(BUILDERS, first, loading) {
         },
         act:tuneRadio });
     }
-    addCheckpoint(world);
+    checkpoint = addCheckpoint(world);
     markSouvenir(world);
     lastSpot = null; captionUntil = 0; caption.classList.add('off');
     stage.style.setProperty('--chapter-ink', chapter.ink);
@@ -508,8 +515,13 @@ async function startGame(BUILDERS, first, loading) {
         else sound.cue('stone',player.running ? .24 : .17,side ? 1.04 : .96);
       }
     }
+    if (player.figure.founder && !shot.on) player.figure.expression(time, .15);
     rig.update(dt, player, world, input);
     if (world.opening && (shot.on || shot.blend < 1)) frameOpening(dt);
+    if (shot.on && world.opening.actor) {
+      player.figure.root.visible = true;
+      world.opening.actor(player.figure, time);
+    }
     const action=input.consumeFire(),tagging=input.gear===CAT_TOSS;
     if (input.firearms.enabled) {
       if (input.gear && !tagging && !weapons) {
@@ -540,6 +552,7 @@ async function startGame(BUILDERS, first, loading) {
     const punchPressed = input.consumePunch();
     if (!riding) combat.update(dt, exploring && punchPressed);
     for (const tick of world.ticks) tick(time, dt, player);
+    if (checkpoint && shot.on && world.opening.actor) checkpoint.visible = false;
     if (riding) {
       actionMark.visible = false;
       if (time >= dismountHintUntil) dismountAction.label = 'Get off bike';
