@@ -4,7 +4,7 @@ import { plantedFoot } from './movement.js';
 import { renderCue } from './foley.js';
 
 const footsteps = ['stepA', 'stepB', 'stepC'];
-const ambience = { dartmouth: 'carnival', yc: 'fan', sf: 'bay' };
+const ambience = { dartmouth: 'carnival', yc: 'fan', office: 'fan', sf: 'bay' };
 const muteKey = 'life-game.sound-muted';
 
 export function makeWorldAudio(stage) {
@@ -237,7 +237,7 @@ export function makeWorldAudio(stage) {
       if (chapter === 'uva' && Math.abs(x) < 20.8 && z > -49) {
         play(footsteps[nextFoot], player.running ? 1 : .77, rate);
       } else {
-        const surface = chapter === 'yc' ? 'wood' : chapter === 'sf' && player.pos.y < 1.23 ? 'sand' : 'stone';
+        const surface = (chapter === 'yc' || chapter === 'office') ? 'wood' : chapter === 'sf' && player.pos.y < 1.23 ? 'sand' : 'stone';
         cue(surface, player.running ? .28 : .19, rate);
       }
       nextFoot = (nextFoot + 1) % footsteps.length;

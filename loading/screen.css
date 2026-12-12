@@ -35,6 +35,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 @media (orientation: portrait) {
   #loading-screen { padding: 24px 6vw max(6vh, env(safe-area-inset-bottom)); }
   #loading-art { object-position: 76% 38%; }
+  #loading-screen[data-chapter="yc"] #loading-art { object-position: 48% 38%; }
   #loading-screen[data-chapter="sf"] #loading-art { object-position: 40% 45%; }
   .loading-footer { align-items: start; flex-direction: column; gap: 26px; }
 }

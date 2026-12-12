@@ -20,7 +20,7 @@ export class World {
     this.ticks = [];    // (time, dt, player) => void, run every frame
     this.spots = [];    // { x, z, r, text } captions that show when you stand close
     this.interactions = []; // { x, y, z, r, label, act(player) }. A null label hides an action until it is ready.
-    this.exit = null;   // { x, z, r } walking here ends the chapter
+    this.exit = null;   // { x, z, r, manual? } walk here, or use the nearby action for a manual exit
     this.drive = null;  // the SF car and its closed scenic circuit
     this.crowd = null;
     this.bakedBystanders = [];
@@ -33,6 +33,10 @@ export class World {
     this.sky = null;
     this.you = null;    // the player's position, set when the chapter opens
     this.fence = null;  // (x, z) => true where you may not walk, for edges that are not a box or a circle
+    this.ready = Promise.resolve(); // optional geometry loaded while the chapter artwork is visible
+    this.ceiling = Infinity; // maximum height of the top of the player capsule
+    this.playerRadius = null; // optional tighter clearance for furnished interiors
+    this.indoorCamera = null; // maximum follow distance and ceiling clearance for compact rooms
     this.fov = 60; this.far = 4000;   // camera settings for this chapter
     this.opening = null;   // an establishing shot: { pos: [x, y, z], look: [x, y, z], drift: [dx, dy, dz], lookDrift: [dx, dy, dz], seconds: 5, fov: 50 }
     this.shadow = null;    // cast-shadow options, see shadows.js

@@ -19,6 +19,10 @@ export const you = {
 // What you wear in a chapter, where it differs from the look above.
 export const wardrobe = {
   dartmouth: { topStyle: 'coat', top: [52, 58, 74], hairStyle: 'beanie', scarf: true, scarfColor: [184, 60, 36] },
+  yc: {
+    outfit: 'nautilus', hairStyle: 'wavy', hair: [59, 39, 29], skin: [216, 165, 140],
+    idleStyle: 'relaxed', physique: 'slim', topStyle: 'tee', top: [237, 240, 246], bottom: [36, 38, 43], shoes: [224, 222, 215],
+  },
 };
 
 // The phone doubles as the personal site's profile and navigation.
@@ -34,8 +38,9 @@ export const profile = {
 export const chapters = [
   { id: 'uva', title: 'The Lawn', name: 'UVA', sub: 'Undergrad · Charlottesville, VA', ink: '#ffd288', destination: 'Rotunda' },
   { id: 'dartmouth', title: 'Winter Carnival', name: 'Dartmouth', sub: "Master’s · Hanover, NH", ink: '#c5def0', destination: 'Baker Library' },
-  { id: 'yc', title: 'Tuesday Dinner', name: 'Y Combinator', sub: 'The batch', ink: '#ffc08a', destination: 'Demo Day' },
-  { id: 'sf', title: 'Fort Point', name: 'San Francisco', sub: 'Nautilus', ink: '#b6e5cf', destination: 'Mustang' },
+  { id: 'yc', title: 'Demo Day', name: 'Y Combinator', sub: 'Nautilus · S25', ink: '#ff9955', destination: 'The stage' },
+  { id: 'sf', title: 'Fort Point', name: 'San Francisco', sub: 'Golden Gate Bridge', ink: '#b6e5cf', destination: 'Nautilus' },
+  { id: 'office', title: '525 Brannan', name: 'Nautilus', sub: 'San Francisco · Suite 410', ink: '#82e2ea', destination: 'My desk' },
 ];
 
 export const souvenirs = [
@@ -51,7 +56,14 @@ export const souvenirs = [
   { id: 'sea-glass', chapter: 'sf', name: 'Sea glass',
     clue: 'Face the bridge from the skipping stone, then follow the water’s edge to your left.',
     description: 'A green chip of bottle glass worn smooth by the bay.' },
+  { id: 'office-badge', chapter: 'office', name: 'Nautilus badge',
+    clue: 'Go through the door with the brass porthole. Look on the conference table.',
+    description: 'A blue office pass on a teal lanyard. Suite 410, San Francisco.' },
 ];
+
+// The four radio stops still unlock the tape, including on existing saves.
+export const tapeUnlocked = inventory => souvenirs.every(item =>
+  item.chapter === 'office' || inventory.has(item.id));
 
 // Captions that appear when you walk up to a spot. `at` is [x, z] in metres and `within` is how close you must be.
 // These only name the places. Replace them with your own memories.
@@ -69,10 +81,15 @@ export const memories = {
     { at: [0, -72], within: 9, text: 'Baker Library' },
   ],
   yc: [
-    { at: [0, 5], within: 6, text: 'The Dinner Hall' },
-    { at: [0, -12.5], within: 4, text: 'Demo Day' },
+    { at: [0, -10.7], within: 3.1, text: 'Nautilus' },
   ],
   sf: [
     { at: [-192, 74], within: 5, text: 'The Golden Gate' },
+  ],
+  office: [
+    { at: [4.55, -1.4], within: 1.25, text: 'The lounge' },
+    { at: [4.4, -6.95], within: 1.1, text: 'Coffee break' },
+    { at: [12.63, -5.68], within: 1.1, text: 'Phone booth' },
+    { at: [15.58, -1.05], within: 1.6, text: 'Conference room' },
   ],
 };

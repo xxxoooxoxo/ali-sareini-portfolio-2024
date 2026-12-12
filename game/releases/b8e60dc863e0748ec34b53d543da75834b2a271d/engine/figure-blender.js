@@ -7,7 +7,8 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/
 import { clone } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 import { aliModelBase64 } from './ali-asset.js';
 import { peopleKitBase64 } from './people-asset.js';
-import { PORTRAIT_TEXTURE, NPC_FACES } from './portrait-assets.js';
+import { PORTRAIT_TEXTURE, NPC_FACES, AMAYR_PORTRAIT, ALI_DEMO_PORTRAIT } from './portrait-assets.js';
+import { captainUniform, printedShirt } from './nautilus-outfit.js';
 import { drawTex } from './look.js';
 import { jumpProgress } from './movement.js';
 
@@ -115,8 +116,9 @@ for (let i = 0; i < bodyRegion.length; i++) {
 
 const loadImage = (src) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = src; });
 const pixels = (image) => { const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; const g = c.getContext('2d'); g.drawImage(image, 0, 0); return { data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height }; };
-const facePixels = (await Promise.all([PORTRAIT_TEXTURE, ...NPC_FACES].map(loadImage))).map(pixels);
-const FACE_SKIN = [[169, 129, 99], [174, 112, 73], [195, 132, 91], [195, 133, 93], [188, 128, 88]];   // the skin tone each face image was painted in
+const facePixels = (await Promise.all([PORTRAIT_TEXTURE, ...NPC_FACES, AMAYR_PORTRAIT, ALI_DEMO_PORTRAIT].map(loadImage))).map(pixels);
+const FACE_SKIN = [[169, 129, 99], [174, 112, 73], [195, 132, 91], [195, 133, 93], [188, 128, 88], [166, 100, 63], [196, 130, 94]];
+const demoPortraits = { amayr: 1 + NPC_FACES.length, ali: 2 + NPC_FACES.length };
 
 // A figure's own colours also light it a little where a chapter asks for it (world.peopleFill), so people do not go
 // black at night. The fill is the material's colour, not a flat tint.
@@ -283,7 +285,7 @@ const point = new THREE.Vector3(), quat = new THREE.Quaternion();
 
 export class Figure {
   constructor(look = {}) {
-    this.look = { skin: [195, 151, 117], hair: [40, 30, 24], top: [65, 85, 104], bottom: [57, 62, 73], shoes: [62, 57, 51], height: 1.8, build: 'm', physique: 'regular', face: 0, hairStyle: 'short', topStyle: 'tee', bottomStyle: 'pants', scarf: false, portrait: null, glasses: false, ...look };
+    this.look = { skin: [195, 151, 117], hair: [40, 30, 24], top: [65, 85, 104], bottom: [57, 62, 73], shoes: [62, 57, 51], height: 1.8, build: 'm', physique: 'regular', face: 0, hairStyle: 'short', topStyle: 'tee', bottomStyle: 'pants', scarf: false, portrait: null, glasses: false, outfit: null, ...look };
     const l = this.look;
     if (l.hairStyle === 'bob') l.hairLength = 'bob';
     if (l.hairStyle === 'long' && l.hairLength === 'bob') l.hairStyle = 'bob';
@@ -296,11 +298,13 @@ export class Figure {
     if (!Object.hasOwn(look, 'height') && l.physique === 'stocky') l.height = 1.72;
     if (l.age === 'child' && !Object.hasOwn(look, 'height')) l.height = 1.25;
     if (l.height < 1.45) l.age = 'child';
-    this.hero = l.portrait === 'ali';
+    // The leather model has its outfit baked in. The people kit accepts the
+    // same portrait and motion clips with separate clothes and exposed arms.
+    this.hero = l.portrait === 'ali' && l.outfit !== 'nautilus';
     if (this.hero) l.model = 'ali-leather';
     this.root = new THREE.Group();
     this.root.userData.lookKey = JSON.stringify(l);
-    this.root.name = this.hero ? 'Ali' : 'Pedestrian';
+    this.root.name = l.portrait === 'ali' ? 'Ali' : 'Pedestrian';
     this.root.userData.modelSource = this.hero ? 'Ali_Animated.blend' : 'People_Kit.blend';
     // For the game, which finds people by walking the scene. Not enumerable, so copying userData leaves it out.
     Object.defineProperty(this.root.userData, 'figure', { value: this, enumerable: false });
@@ -327,6 +331,7 @@ export class Figure {
     this.findSoles();
     this.ankleHeight = this.root.worldToLocal(this.bones.LeftFoot.getWorldPosition(new THREE.Vector3())).y;
     if (!this.hero || l.scarf) this.addExtras();
+    if (l.outfit === 'nautilus') captainUniform(this);
     this.idle(0);
   }
 
@@ -360,7 +365,8 @@ export class Figure {
     this.rig.traverse((o) => { if (o.isSkinnedMesh) parts[o.name] = o; });
     const female = l.build === 'f', child = l.age === 'child';
     const body = parts.People_Body, head = parts.People_Head;
-    body.geometry = bodyGeometry(l); body.material = bodyMaterial;
+    body.geometry = bodyGeometry(l);
+    body.material = l.outfit === 'nautilus' ? printedShirt(bodyMaterial, l.portrait === 'ali') : bodyMaterial;
     const set = (mesh, name, value) => { mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] = value; };
     const bare = l.bottomStyle === 'shorts' || l.bottomStyle === 'skirt' || l.topStyle === 'dress';
     set(body, 'Female', female ? 1 : 0);
@@ -373,7 +379,8 @@ export class Figure {
     set(head, 'RoundHead', shape === 'round' ? 1 : l.physique === 'heavy' ? 0.7 : 0);
     set(head, 'LongHead', shape === 'long' ? 1 : 0);
     const hat = l.hairStyle === 'cap' || l.hairStyle === 'beanie', bald = l.hairStyle === 'bald';
-    head.material = headMaterial(1 + (female ? 2 : 0) + (Math.abs(l.face || 0) % 2), l.skin, bald ? null : l.hair);
+    const portrait = demoPortraits[l.portrait] ?? 1 + (female ? 2 : 0) + (Math.abs(l.face || 0) % 2);
+    head.material = headMaterial(portrait, l.skin, bald ? null : l.hair);
     const keep = new Set([body, head]);
     if (!bald) {
       const piece = parts[HAIR_MESH[l.hairStyle]];
@@ -820,7 +827,7 @@ export class Figure {
   drink() { this.idle(); this.hold('cup'); const h = this.localJoint('Head'); this.reach('Right', [-0.065, h.y - 0.04, h.z + 0.16]); this.held[1].userData.tiltX = -0.18; return this.grips(); }
 
   stand() { this.airborne = false; this.sample({ Idle: [1, 0] }); return this; }
-  // On a seat of a given height, at a table or not.
+  /** @param {boolean | 'typing' | 'cup'} atTable How to pose the arms and head while seated. */
   sitOn(seat = 0.48, atTable = true) {
     seat = Number.isFinite(seat) && seat > 0 ? clamp(seat, 0.25, 0.95) : 0.48;
     this.stand();

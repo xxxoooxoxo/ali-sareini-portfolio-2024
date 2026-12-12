@@ -19,13 +19,13 @@ export function nearestInteraction(interactions, feet, extraReach = 0) {
 }
 
 // The same object supplies the visible pickup and the map marker. Omit both on revisiting a chapter.
-export function addPickup(world, inventory, id, mesh, label) {
+export function addPickup(world, inventory, id, mesh, label, radius = 2.2) {
   if (!inventory || inventory.has(id)) return;
   mesh.name = id;
   world.scene.add(mesh);
   const { x, y, z } = mesh.position;
   const action = {
-    x, y: y + .65, z, r: 2.2, kind: 'souvenir', id, label,
+    x, y: y + .65, z, r: radius, kind: 'souvenir', id, label,
     act() {
       inventory.collect(id);
       mesh.visible = false;

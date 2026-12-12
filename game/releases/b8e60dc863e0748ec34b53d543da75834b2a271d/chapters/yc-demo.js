@@ -1,4 +1,58 @@
 import { drawTex, hash } from '../engine/look.js';
+import { nautilusMark } from '../engine/nautilus-outfit.js';
+
+function paintSlide(g, slide) {
+  g.save();
+  g.scale(2,2);
+  const paper=g.createLinearGradient(0,0,490,220);
+  paper.addColorStop(0,['#e4f8fe','#134366','#dbf6ff'][slide]);
+  paper.addColorStop(1,['#c0e7f3','#0b6988','#f3fbff'][slide]);
+  g.fillStyle=paper; g.fillRect(0,0,512,256);
+  if (slide === 0) {
+    g.fillStyle='#f46724'; g.fillRect(27,23,23,23);
+    g.fillStyle='#fff'; g.font='bold 18px Arial'; g.fillText('Y',32,41);
+    g.fillStyle='#3b5766'; g.font='17px Arial'; g.fillText('Combinator',56,41);
+    g.fillStyle='#ef6530'; g.font='bold 46px Arial'; g.fillText('S25 Demo Day',25,133);
+    nautilusMark(g,28,157,177);
+  } else if (slide === 1) {
+    g.fillStyle='#0fb8cd'; g.fillRect(0,0,512,8);
+    g.fillStyle='#b0f5ff'; g.font='bold 16px Arial'; g.fillText('NAUTILUS',26,40);
+    g.fillStyle='#fff'; g.font='bold 37px Arial';
+    g.fillText('Software for',26,117); g.fillText('car washes',26,158);
+    g.strokeStyle='#7be5ef'; g.lineWidth=5; g.lineJoin='round';
+    g.stroke(new Path2D('M300 184 V74 H462 V184 M316 184 V92 H446 V184 M329 168 V146 L341 139 L353 116 H409 L421 139 L433 146 V168 Z M338 140 H423 M340 154 H359 M403 154 H422'));
+    g.fillStyle='#83eff6'; g.fillRect(337,171,12,11); g.fillRect(414,171,12,11);
+  } else {
+    nautilusMark(g,26,18,132);
+    g.fillStyle='#20729c'; g.font='bold 28px Arial'; g.fillText('Revenue growth',26,89);
+    g.strokeStyle='#97c4cf'; g.lineWidth=1;
+    for(let i=0;i<4;i++) { g.beginPath(); g.moveTo(28,116+i*31); g.lineTo(481,116+i*31); g.stroke(); }
+    // Illustrative trajectory only. No financial figures are implied.
+    g.strokeStyle='#95b52c'; g.lineWidth=4;
+    g.stroke(new Path2D('M36 205 L139 188 L242 181 L345 144 L470 78'));
+    g.fillStyle='#a7bf32';
+    for (const [x,y] of [[36,205],[139,188],[242,181],[345,144],[470,78]]) {
+      g.beginPath(); g.arc(x,y,5,0,Math.PI*2); g.fill();
+    }
+    g.font='13px Arial'; g.fillStyle='#3f8ba8'; g.fillText('July',330,231); g.fillText('August',443,231);
+  }
+  const roll=g.createLinearGradient(0,0,0,16);
+  roll.addColorStop(0,'#38526842'); roll.addColorStop(1,'#38526800');
+  g.fillStyle=roll; g.fillRect(0,0,512,16);
+  g.restore();
+}
+
+function rehearsalBoard(g) {
+  g.fillStyle='#f5f7f4'; g.fillRect(0,0,256,128);
+  g.fillStyle='#e95b1d'; g.fillRect(9,8,16,16);
+  g.fillStyle='#fff'; g.font='bold 13px Arial'; g.fillText('Y',13,21);
+  g.fillStyle='#233b51'; g.font='bold 11px Arial'; g.fillText('S25    /    PITCH PREP',32,20);
+  g.strokeStyle='#43697f'; g.lineWidth=1.7;
+  g.stroke(new Path2D('M12 34 H242 M18 49 L77 48 L78 88 L17 89 Z M100 48 H154 L155 90 H99 Z M181 48 H236 V90 L182 89 Z M81 64 L94 65 L89 60 M158 64 L174 65 L169 59'));
+  g.font='italic 10px Arial';
+  for (const [i,word] of ['Problem','Product','Growth'].entries())g.fillText(word,25+81*i,72);
+  g.fillStyle='#ffce59'; g.fillRect(211,100,24,20); g.fillStyle='#e5825a'; g.fillRect(185,99,21,18);
+}
 
 // The two marker drawings become the two halves of the demo on stage.
 function sketch(g, wash) {
@@ -66,7 +120,9 @@ function paintDemo(g, time) {
   g.restore();
 }
 
-export function dinnerDemo(world, screen, board, paintSlide) {
+export function demoDeck(world) {
+  const screen = drawTex(1024,512,g => paintSlide(g,0));
+  const board = drawTex(256,128,rehearsalBoard);
   let slide = 0, queued = false, sketches = 0, seconds = 0, lastFrame = -1;
   const projector = screen.image.getContext('2d');
   function present(index) {
@@ -78,7 +134,7 @@ export function dinnerDemo(world, screen, board, paintSlide) {
   world.ticks.push((_time,dt) => {
     if (slide !== 3) return;
     seconds += dt;
-    // The little projector runs at 12 fps. Both the screen and the
+    // The little projector runs at 12 fps. Both screens and the
     // presenter's laptop use this one texture, even during the live demo.
     const frame = Math.floor(seconds*12);
     if (frame === lastFrame) return;
@@ -86,6 +142,7 @@ export function dinnerDemo(world, screen, board, paintSlide) {
     paintDemo(projector,seconds); screen.needsUpdate = true;
   });
   return {
+    screen,
     get slide() { return slide; },
     get prompt() { return queued ? 'Run Nautilus demo' : slide === 3 ? 'Back to slides' : 'Next slide'; },
     next() {

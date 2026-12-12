@@ -1,4 +1,4 @@
-import { chapters, profile, souvenirs } from '../story.js';
+import { chapters, profile, souvenirs, tapeUnlocked } from '../story.js';
 import { mixtape } from '../engine/radio-score.js';
 import { circuitMap, drawRadar } from './radar.js';
 import { hudStyle } from './hud-style.js';
@@ -77,7 +77,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
         <button class="mixtape" type="button">${icon('tape')}<span><strong></strong><small></small></span></button>
       </section>
       <section class="phone-help" hidden><h2 tabindex="-1">Controls</h2>
-        <p>Walk into the gold light to change chapters. In San Francisco it leads to the Mustang.</p>
+        <p>Walk into the gold light to change chapters. At Fort Point, walk past the Mustang to reach Nautilus. At your desk, use the action button to ship an update.</p>
         <h3>Touch</h3>
         <p>Drag on the left to move. Pull past the circle to sprint. Drag on the right to look. Tap an action when you get close.</p>
         <h3>Keyboard &amp; mouse</h3>
@@ -86,7 +86,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
           <dt>Space</dt><dd>Jump</dd><dt>Drag / wheel</dt><dd>Look / zoom</dd>
           <dt>L / Esc</dt><dd>Lock / free mouse</dd><dt>C</dt><dd>Look back</dd>
           <dt>E</dt><dd>Interact</dd><dt>Q / J</dt><dd>Gear / use</dd>
-          <dt>P / I</dt><dd>Phone / bag</dd><dt>1–4</dt><dd>Visit chapter</dd>
+          <dt>P / I</dt><dd>Phone / bag</dd><dt>1–${chapters.length}</dt><dd>Visit chapter</dd>
           <dt>V</dt><dd>Postcard</dd><dt>F</dt><dd>Full screen</dd>
         </dl>
         <h3>Wheels</h3>
@@ -174,9 +174,9 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
 
   function renderBag() {
     const items = inventory.items();
-    const complete = items.length === souvenirs.length;
+    const complete = tapeUnlocked(inventory);
     status.textContent = `${items.length} / ${souvenirs.length} souvenirs`;
-    intro.textContent = complete ? 'Four stops, one tape. Take it for a drive.' :
+    intro.textContent = items.length === souvenirs.length ? 'Five stops, one tape. Take it for a drive.' :
       'Follow the ✦ on the radar. Open a missing souvenir for a clue.';
     itemList.replaceChildren(...souvenirs.map(item => {
       const found = inventory.has(item.id);
@@ -196,14 +196,14 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     }));
     tape.disabled = !complete || (sound.muted && !sound.playingTape);
     tape.querySelector('strong').textContent = complete ? mixtape.name : 'Side B · Locked';
-    tape.querySelector('small').textContent = !complete ? 'Find all four to unlock' :
+    tape.querySelector('small').textContent = !complete ? 'Collect the first four souvenirs to unlock' :
       sound.playingTape ? 'Stop tape' : sound.muted ? 'Turn on game sound to play' : 'Play mixtape · 0:40';
   }
   inventory.onCollect(item => {
     const count = inventory.items().length;
     pickup.innerHTML = icon(item.id) + '<div><strong></strong><small></small></div>';
     pickup.querySelector('strong').textContent = item.name;
-    pickup.querySelector('small').textContent = count === souvenirs.length ?
+    pickup.querySelector('small').textContent = item.chapter !== 'office' && tapeUnlocked(inventory) ?
       'Side B unlocked · Open Inventory' : `Souvenir ${count} of ${souvenirs.length} · Inventory`;
     clearTimeout(pickupTimer);
     pickupTimer = window.setTimeout(() => { pickup.textContent = ''; }, 4200);
@@ -307,7 +307,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
       if (opening || time - lastMapTime < .09) return;
       lastMapTime = time;
       const chapter = chapters[current];
-      drawRadar(canvas, world, player, chapter.id === 'yc' ? 13 : 32, viewHeading);
+      drawRadar(canvas, world, player, chapter.id === 'office' ? 8 : chapter.id === 'yc' ? 13 : 32, viewHeading);
       const label = world.exit ? chapter.destination + ' · ' +
         Math.round(Math.hypot(player.pos.x - world.exit.x, player.pos.z - world.exit.z)) + ' m' : '';
       if (destination.textContent !== label) destination.textContent = label;

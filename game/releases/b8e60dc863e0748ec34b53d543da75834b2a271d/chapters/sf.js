@@ -1268,8 +1268,11 @@ export function buildSf({ onStoneImpact, onDrive, inventory } = {}) {
   // long waterfront's off-screen people out of the draw list without clipping poses.
   scene.traverse(o=>{if(o.isSkinnedMesh){o.computeBoundingSphere();o.boundingSphere.radius+=1.5;o.frustumCulled=true;}});
 
-  const end = nearCam(-50, 57.6, 0), parked = parkedMustang.position.clone();
+  // The gold light continues the walk. Keep the driver's door clear for
+  // boarding and for returning from the optional city circuit.
+  const end = nearCam(-51, 54.5, 0), door = nearCam(-50, 57.6, 0), parked = parkedMustang.position.clone();
   world.drive = makeCityDrive(world, parkedMustang, cars);
+  world.drive.door = door;
   world.exit = { x: end.x, z: end.z, r: 1.6 };
   world.spots = memories.sf.map(({ at: [x, z], within, text }) => ({ x, z, r: within, text }));
   for (const [s,t,r,text] of [[-11,-22,9,'Coastal Trail'],[-19,42,10,'Warming Hut'],[-50,59,9,'Marine Drive']]) {

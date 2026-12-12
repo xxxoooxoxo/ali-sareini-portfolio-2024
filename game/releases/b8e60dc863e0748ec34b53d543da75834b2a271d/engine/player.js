@@ -308,7 +308,11 @@ export class Player {
   get verticalVelocity(){return this.motor.velocity.y;}
   get supportY(){return this.motor.supportY;}
   dress(look){this.figure.dispose?.();this.figure.root.removeFromParent();this.figure=makePlayerFigure(look);this.motor.height=this.figure.look.height;}
-  place({x,z,heading},world){this.motor.place(x,world.ground(x,z),z);this.heading=heading;this.moving=0;this.speed=0;this.running=false;this.landing=0;this.turnLean=0;this.sync();}
+  place({x,z,heading},world){
+    this.motor.radius = world.playerRadius ?? BODY_RADIUS;
+    this.motor.place(x,world.ground(x,z),z);
+    this.heading=heading;this.moving=0;this.speed=0;this.running=false;this.landing=0;this.turnLean=0;this.sync();
+  }
   update(dt,world,input,camYaw){
     if(input.resetVersion!==undefined&&input.resetVersion!==this.inputVersion){this.motor.cancelInput();this.inputVersion=input.resetVersion;}
     const axes=input.axes();this.running=Boolean(axes.run&&!axes.walk);
@@ -383,24 +387,27 @@ export class FollowCamera {
     if (player.grounded || this.groundY === null) this.groundY = player.pos.y;
     const rise = Math.max(0, player.pos.y - this.groundY);
     this.aimMix+=((input.gear ? 1 : 0)-this.aimMix)*(1-Math.exp(-dt*9));
-    const focusHeight = Math.min(2.15,1.28+.145*this.dist);
+    // Keep the outdoor wheel setting when visiting a room with a low ceiling.
+    const room = world.indoorCamera;
+    const distance = room ? clamp(this.dist * room.distance / 6, 1.3, room.distance + .8) : this.dist;
+    const focusHeight = Math.min(2.15,1.28+.145*distance);
     const targetY=player.pos.y+focusHeight+(1.61-focusHeight)*this.aimMix-0.65*rise;
     this.focusY=this.focusY===null?targetY:this.focusY+(targetY-this.focusY)*(1-Math.exp(-dt*12));
     const px = player.pos.x, py = this.focusY, pz = player.pos.z;
-    const followDist=this.dist+(Math.min(this.dist,3.15)-this.dist)*this.aimMix;
+    const followDist=distance+(Math.min(distance,3.15)-distance)*this.aimMix;
     // At close range a fixed shoulder offset can push the whole player
     // outside a portrait frame. Cast along the actual offset camera path.
     const halfWidth = Math.tan(this.camera.fov*Math.PI/360)*this.camera.aspect/this.camera.zoom;
     const shoulder = Math.min(this.shoulder, .4*halfWidth*followDist);
     const rightX = Math.sin(viewYaw), rightZ = Math.cos(viewYaw);
     let dist = followDist;
-    const probes = Math.ceil(followDist/.30);
+    const probes = Math.ceil(followDist/(room ? .10 : .30));
     for (let i=1; i<=probes; i++) {
       const u=i/probes, s=followDist*u, side=shoulder*u*u;
       const x=px-dx*s+side*rightX, z=pz-dz*s+side*rightZ;
       const height=Math.max(.001,py-dy*s-world.ground(x,z));
-      if (world.blocked(x,z,.25,height)) {
-        dist=Math.max(.35,followDist*(i-1)/probes);
+      if (world.blocked(x,z,room ? .14 : .25, Math.min(height, room?.ceiling ?? Infinity))) {
+        dist=Math.max(room ? .08 : .35,followDist*(i-1)/probes);
         break;
       }
     }
@@ -412,7 +419,10 @@ export class FollowCamera {
     const side = shoulder*(dist/followDist)**2;
     const cx=px-dx*dist+rightX*side, cz=pz-dz*dist+rightZ*side;
     const cy = Math.max(py - dy * dist, world.ground(cx, cz) + 0.35);
-    this.camera.position.set(cx, cy, cz);
+    // Inside a doorway pull into first person instead of looking through
+    // the back of the player's head. The next chapter dresses a fresh figure.
+    if (room) player.figure.root.visible = dist > .85;
+    this.camera.position.set(cx, Math.min(cy, room?.ceiling ?? Infinity), cz);
     this.camera.lookAt(cx + dx*dist, py, cz + dz*dist);
   }
 }

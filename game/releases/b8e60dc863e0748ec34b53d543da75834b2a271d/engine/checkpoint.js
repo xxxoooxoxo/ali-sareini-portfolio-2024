@@ -36,8 +36,7 @@ export function markSouvenir(world) {
   });
 }
 
-// The edge of the light is the actual walk-in trigger. On the last chapter
-// it sits at the driver's door and the beacon hangs above the car.
+// Walk-in triggers use the ring radius. A manual destination waits for E.
 export function addCheckpoint(world) {
   if (!world.exit) return;
   lightMap ??= drawTex(4,64,g => {
@@ -55,16 +54,18 @@ export function addCheckpoint(world) {
   group.name = 'Chapter checkpoint'; group.userData.noShot=true;
   ring.position.set(x,base+.68,z); ring.scale.set(r,1.28,r); ring.renderOrder = 62;
   const beacon = new THREE.Mesh(beaconGeometry,beaconMaterial);
-  const car = world.drive?.car;
-  beacon.position.set(car?.position.x ?? x, car ? car.position.y+2.4 : base+2.1, car?.position.z ?? z);
+  beacon.position.set(x, base+2.1, z);
+  if (r < 1) beacon.scale.setScalar(.55);
   const height = beacon.position.y;
   group.add(ring,beacon); world.scene.add(group);
   world.ticks.push(time => {
-    group.visible = !world.drive?.motor;
+    group.visible = Boolean(world.exit) && !world.drive?.motor;
+    if (!group.visible) return;
     const lower = world.exit.lowerBy ?? 0;
     const near = lower ? 1-smooth(10,18,Math.hypot(world.you.x-x,world.you.z-z)) : 0;
     beacon.position.y = height - lower*near + .13*Math.sin(time*2.1);
     beacon.rotation.y = time*1.55;
     mat.opacity = .81+.13*Math.sin(time*2.1);
   });
+  return group;
 }

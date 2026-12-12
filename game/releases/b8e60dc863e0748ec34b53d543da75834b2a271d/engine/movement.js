@@ -66,6 +66,10 @@ export class CharacterMotor {
       }
       if(!this.grounded){
         this.pos.y+=this.velocity.y*h-.5*MOTION.gravity*h*h;this.velocity.y-=MOTION.gravity*h;
+        if (this.pos.y + this.height > world.ceiling) {
+          this.pos.y = world.ceiling - this.height;
+          this.velocity.y = Math.min(0, this.velocity.y);
+        }
         if(this.velocity.y<=0&&this.pos.y<=floor&&oldY>=floor-.02){
           this.pos.y=floor;this.velocity.y=0;this.grounded=true;this.grace=MOTION.coyote;
           this.landed = true; this.distanceAtLanding = this.distance;

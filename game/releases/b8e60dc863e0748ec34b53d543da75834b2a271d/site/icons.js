@@ -20,6 +20,8 @@ const sprites = {
   'sea-glass': `<path d="M1 9L6 2l6 1 3 8-7 4-6-2z" fill="#67d5b6"/>
     <path d="M1 9l6 2 8 0-7 4-6-2zM12 3l3 8H7z" fill="#339987"/>
     <path d="M1 9l5-7 6 1-6 2zM5 8l2-2-1 3z" fill="#e2ffe8"/>`,
+  'office-badge': `<path d="M5 0h2v3h2V0h2v4H5z" fill="#62ddd1"/><path d="M3 3h10v12H3z" fill="#e9eedf"/>
+    <path d="M3 4h10v3H3zM5 9h3v3H5zm4 0h2v1H9zm0 2h2v1H9z" fill="#195578"/>`,
   tape: `<path d="M0 2h16v12H0z" fill="#263430"/><path d="M1 3h14v6H1z" fill="#e8c471"/>
     <path d="M3 5h10v3H3zM2 10h12v1H2z" fill="#b14b33"/><path d="M3 5h3v3H3zm7 0h3v3h-3z" fill="#ffefd4"/>`,
 };
