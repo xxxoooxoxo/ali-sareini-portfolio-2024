@@ -143,6 +143,7 @@ export function makeWeapons() {
   return {
     attach(scene){clear();scenery=null;scene.add(group);},
     detach(){clear();scenery=null;group.removeFromParent();},clear,
+    ready: dt => cooldown <= dt,
     update(world,player,camera,gear,fire,dt,sound){
       if(!gear && !group.visible)return;
       group.visible=true;

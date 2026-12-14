@@ -60,15 +60,18 @@ async function startGame(BUILDERS, first, loading) {
     stage.style.setProperty('--u', height / h + 'px');
   }
   fit();
-  // The fullscreen button also removes the browser chrome.
   const root = document.documentElement;
   const fullButton = $('full');
-  const requestFull = root.requestFullscreen || root['webkitRequestFullscreen'];
+  const installed = navigator['standalone'] || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const canEnter = Boolean(root.requestFullscreen || root['webkitRequestFullscreen']) &&
+    (document.fullscreenEnabled ?? document['webkitFullscreenEnabled']) !== false;
+  const homeScreenHelp = !installed && !canEnter && 'standalone' in navigator;
   const isFull = () => Boolean(document.fullscreenElement || document['webkitFullscreenElement']);
   function reflectFullscreen() {
     if (!fullButton) return;
-    fullButton.hidden = !requestFull;
-    const label = isFull() ? 'Exit full screen' : 'Full screen';
+    fullButton.hidden = installed || !(canEnter || homeScreenHelp);
+    const label = homeScreenHelp ? 'How to play full screen' : isFull() ? 'Exit full screen' : 'Full screen';
+    if (homeScreenHelp) fullButton.setAttribute('aria-haspopup', 'dialog');
     fullButton.title = label + ' (F)';
     fullButton.setAttribute('aria-label', label);
     fullButton.querySelector('path').setAttribute('d', isFull()
@@ -76,10 +79,20 @@ async function startGame(BUILDERS, first, loading) {
       : 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4');
   }
   async function toggleFull() {
+    stage.removeEventListener('pointerup', enterOnTouch, true);
+    if (installed) return;
+    if (homeScreenHelp) return hud.showFullscreenHelp();
     try {
       if (isFull()) await (document.exitFullscreen || document['webkitExitFullscreen'])?.call(document);
-      else await requestFull?.call(root);
+      else if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
+      else root['webkitRequestFullscreen']?.();
     } catch { /* Some embeds display the game but disallow full screen. */ }
+  }
+  // Touch activation arrives on release. Try once and respect an exit or refusal.
+  function enterOnTouch(e) {
+    if (!e.isTrusted || !e.isPrimary || e.pointerType !== 'touch' || input.suspended || stage.inert ||
+        e.target.closest('.life-shortcuts, .life-radio') || isFull()) return;
+    toggleFull();
   }
   let weapons = null;
   const input = makeInput(stage, () => $('hint').classList.add('off'), weaponNames, (enabled, wasArmed) => {
@@ -90,10 +103,10 @@ async function startGame(BUILDERS, first, loading) {
       if (wasArmed) player.sync(0);
       draw();
     }
-  });
+  }, () => showCaption('Drag to look', 'Mouse lock unavailable'));
   let catToss=null;
   const sound = makeWorldAudio(stage);
-  const chapterHint = '<span class="keys"><kbd>WASD</kbd> Move <i></i> Drag to look <i></i> <kbd>E</kbd> Interact</span>' +
+  const chapterHint = '<span class="keys"><kbd>WASD</kbd> Move <i></i> Click to look <i></i> <kbd>Esc</kbd> Free mouse</span>' +
     '<span class="fingers">Drag left to move <i></i> Drag right to look</span>' +
     '<span class="hint-route"><b>◆</b> Follow the diamond <i></i> <b>✦</b> Find a souvenir</span>';
   const player = new Player(you), rig = new FollowCamera(camera);
@@ -428,7 +441,8 @@ async function startGame(BUILDERS, first, loading) {
     input.setVehicle('car'); sound.setDriving(true);
     camera.fov = 65; camera.zoom = zoomFor(); camera.updateProjectionMatrix();
     driving.start(camera); hud.setDriving(true,driving.circuit); hud.updateDrive(driving.motor);
-    const help = input.touch ? 'Hold Gas to drive · arrows to steer' : 'W / S gas and brake · A / D steer';
+    const help = input.gamepad.enabled ? 'Hold Gas to drive · left stick to steer' :
+      input.touch ? 'Hold Gas to drive · arrows to steer' : 'W / S gas and brake · A / D steer';
     card('San Francisco · 1970 Mustang', 'City Drive', help, 3);
   }
 
@@ -474,15 +488,16 @@ async function startGame(BUILDERS, first, loading) {
     if (n >= 1 && n <= chapters.length) travel(n - 1);
     if (e.code === 'KeyF') toggleFull();
   });
-  stage.addEventListener('dblclick', () => { if (!input.touch && !input.gear) toggleFull(); });
   reflectFullscreen();
+  if (canEnter && !installed) stage.addEventListener('pointerup', enterOnTouch, true);
   if (fullButton) {
     fullButton.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a drag on the game
-    fullButton.addEventListener('click', (e) => { e.stopPropagation(); toggleFull(); fullButton.blur(); stage.focus(); });
+    fullButton.addEventListener('click', (e) => { e.stopPropagation(); stage.focus({ preventScroll:true }); toggleFull(); });
     fullButton.addEventListener('dblclick', (e) => e.stopPropagation());
   }
 
   function update(dt) {
+    input.gamepad.pan(dt);
     if (titleUntil && time >= titleUntil) { $('title').classList.add('off'); titleUntil = 0; }
     if (captionUntil && time >= captionUntil) { caption.classList.add('off'); captionUntil = 0; }
     if (driving) {
@@ -522,7 +537,9 @@ async function startGame(BUILDERS, first, loading) {
       player.figure.root.visible = true;
       world.opening.actor(player.figure, time);
     }
-    const action=input.consumeFire(),tagging=input.gear===CAT_TOSS;
+    const tagging=input.gear===CAT_TOSS;
+    const activeGear=tagging ? catToss : weapons;
+    const action=input.consumeFire(!activeGear || activeGear.ready(dt));
     if (input.firearms.enabled) {
       if (input.gear && !tagging && !weapons) {
         weapons = makeWeapons();
@@ -549,7 +566,7 @@ async function startGame(BUILDERS, first, loading) {
 
     const pressed = input.consumeInteraction();
     const exploring = !shot.on && !inside && $('title').classList.contains('off') && !$('fade').classList.contains('on');
-    const punchPressed = input.consumePunch();
+    const punchPressed = input.consumePunch(combat.ready(dt));
     if (!riding) combat.update(dt, exploring && punchPressed);
     for (const tick of world.ticks) tick(time, dt, player);
     if (checkpoint && shot.on && world.opening.actor) checkpoint.visible = false;
@@ -580,15 +597,21 @@ async function startGame(BUILDERS, first, loading) {
   await readyTextures();
   if(['cats','foam'].includes(new URLSearchParams(location.search).get('gear'))){
     input.selectGear(CAT_TOSS);shot.on=false;shot.blend=1;
-    $('hint').innerHTML=input.touch ? 'Drag right to aim · tap Toss to send a cat' : 'Drag to aim · click or J to toss a cat';
+    $('hint').innerHTML=input.touch ? 'Drag right to aim · tap Toss to send a cat' : 'Click to toss · move mouse to aim · Esc frees mouse';
   }
   update(0);
   draw();
   loading.finish();
   hud.setTraveling(false);
   requestAnimationFrame(() => loading.warm(chapters.filter(chapter => BUILDERS[chapter.id])));
+  let split = input.gamepad.enabled;
   function resize() {
     fit();
+    // A captured thumb can outlive rotation or a change of fold posture.
+    if (split !== input.gamepad.enabled) {
+      split = input.gamepad.enabled;
+      input.reset();
+    }
     // Resizing clears the WebGL buffer. Keep the frozen scene behind the phone
     // when the visitor rotates their device, without advancing the simulation.
     if (hud.isOpen) {

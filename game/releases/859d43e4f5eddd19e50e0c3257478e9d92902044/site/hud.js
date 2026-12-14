@@ -77,15 +77,26 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
         <div class="bag-items"></div>
         <button class="mixtape" type="button">${icon('tape')}<span><strong></strong><small></small></span></button>
       </section>
+      <section class="phone-fullscreen" hidden><h2 tabindex="-1">Full screen</h2>
+        <p>Launch the game from your Home Screen to play without Safari’s address bar.</p>
+        <ol>
+          <li>In Safari’s page menu, tap <strong>Share</strong>.</li>
+          <li>Choose <strong>Add to Home Screen</strong>. Tap <strong>View More</strong> if it’s hidden.</li>
+          <li>Leave <strong>Open as Web App</strong> on and tap <strong>Add</strong>.</li>
+          <li>Open <strong>AHS</strong> from your Home Screen.</li>
+        </ol>
+      </section>
       <section class="phone-help" hidden><h2 tabindex="-1">Controls</h2>
         <p>Walk into the gold light to change chapters. At Fort Point, walk past the Mustang to reach Nautilus. At your desk, use the action button to ship an update.</p>
         <h3>Touch</h3>
-        <p>Drag on the left to move. Pull past the circle to sprint. Drag on the right to look. Tap an action when you get close.</p>
+        <p class="drag-help">Drag on the left to move. Pull past the circle to sprint. Drag on the right to look. Tap an action when you get close.</p>
+        <p class="pad-help" hidden>Move with the left stick or D-pad. Push the stick past its rim to sprint. Use the right stick to look and hold L to look back. Press R when an action lights up.</p>
         <h3>Keyboard &amp; mouse</h3>
         <dl>
           <dt>WASD / arrows</dt><dd>Move</dd><dt>Shift / Alt</dt><dd>Sprint / walk</dd>
-          <dt>Space</dt><dd>Jump</dd><dt>Drag / wheel</dt><dd>Look / zoom</dd>
-          <dt>L / Esc</dt><dd>Lock / free mouse</dd><dt>C</dt><dd>Look back</dd>
+          <dt>Space</dt><dd>Jump</dd><dt>Mouse / wheel</dt><dd>Look / zoom</dd>
+          <dt>Click or L</dt><dd>Lock mouse</dd><dt>Esc</dt><dd>Free mouse</dd>
+          <dt>Click while locked</dt><dd>Use gear / punch</dd><dt>C</dt><dd>Look back</dd>
           <dt>E</dt><dd>Interact</dd><dt>Q / J</dt><dd>Gear / use</dd>
           <dt>P / I</dt><dd>Phone / bag</dd><dt>1–${chapters.length}</dt><dd>Visit chapter</dd>
           <dt>M</dt><dd>Ali’s radio</dd><dt>V</dt><dd>Postcard</dd><dt>F</dt><dd>Full screen</dd>
@@ -101,8 +112,9 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     </div>
     <div class="phone-softkeys"><button type="button">Chapters</button><button type="button">Close</button></div>`;
   document.body.append(phone);
-  const [about, directory, bag, help, photo] = phone.querySelectorAll('section');
+  const [about, directory, bag, fullscreen, help, photo] = phone.querySelectorAll('section');
   const radio = makeRadio(hud, phone);
+  stage.querySelector('.gamepad').append(shortcuts, radio.button);
   const pages = phone.querySelectorAll('section');
   const print = photo.querySelector('img'), save = photo.querySelector('a');
   function clearPrint() {
@@ -289,6 +301,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
 
   return {
     get isOpen() { return phone.open; },
+    showFullscreenHelp() { openPage(fullscreen); },
     setTraveling(traveling) {
       launcher.disabled = bagLauncher.disabled = radio.button.disabled = traveling;
     },

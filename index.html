@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AHS">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="./loading/ahs-180.png">
+<link rel="manifest" href="./loading/ahs.webmanifest">
 <title>AHS: San Francisco · Ali Sareini</title>
 <meta name="description" content="Ali Sareini, cofounder of Nautilus. Explore five chapters from UVA to the Nautilus office in San Francisco, or open the phone to browse Ali’s profile.">
 <meta property="og:type" content="website">
@@ -16,6 +22,7 @@
 <meta property="og:image:alt" content="Vertical AHS: San Francisco cover with a PlayStation 2 banner, Ali Sareini, the Golden Gate Bridge, UVA, Dartmouth, and Y Combinator.">
 <link rel="preload" as="image" href="./loading/uva.webp" fetchpriority="high">
 <link rel="stylesheet" href="./loading/screen.css">
+<link rel="stylesheet" href="./loading/gamepad.css">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://alisareini.com/life-game-cover-vertical.png">
 <meta name="twitter:image:alt" content="Ali Sareini on the AHS: San Francisco PlayStation 2 cover.">
@@ -43,7 +50,7 @@
   #fade { position: absolute; inset: 0; z-index: 2; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.5s; }
   #fade.on { opacity: 1; }
 </style>
-<meta name="game-revision" content="bcfc54e7a1c34d1063ed3c619987dee31c16d313">
+<meta name="game-revision" content="859d43e4f5eddd19e50e0c3257478e9d92902044">
 </head>
 <body>
 <section id="loading-screen" data-chapter="uva" aria-labelledby="loading-title">
@@ -64,7 +71,7 @@
 </div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }</script>
 <script type="module" onerror="document.getElementById('loading-screen').dataset.state='error'">
-import('./game/releases/bcfc54e7a1c34d1063ed3c619987dee31c16d313/main.js').catch(error => {
+import('./game/releases/859d43e4f5eddd19e50e0c3257478e9d92902044/main.js').catch(error => {
   document.getElementById('loading-screen').dataset.state = 'error';
   console.error(error);
 });

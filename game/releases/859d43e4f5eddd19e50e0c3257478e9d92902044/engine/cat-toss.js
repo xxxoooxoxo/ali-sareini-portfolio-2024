@@ -7,6 +7,7 @@ import { makeTossCat } from './toss-cats.js';
 import { CAT_SCALE, SOLE, poseCat } from './cat-rig.js';
 
 const RADIUS=.16*CAT_SCALE, UP=new THREE.Vector3(0,1,0);
+const RECOVERY=.17;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const ease=t=>t*t*(3-2*t);
 let badge;
@@ -207,6 +208,7 @@ export function makeCatToss(world,player){
   }
   return {
     clear,
+    ready: dt => windup < 0 && cooldown <= dt,
     update(dt,camera,selected,toss,sound){
       clock+=dt;cooldown=Math.max(0,cooldown-dt);
       const held=pair[next%2];
@@ -214,11 +216,11 @@ export function makeCatToss(world,player){
       if(selected && toss && !cooldown && windup<0)windup=0;
       if(windup>=0)windup+=dt;
       const preload=windup<0?0:ease(clamp(windup/.10,0,1));
-      for(const cat of pair)cat.visible=selected && cat===held && cooldown<.31;
+      for(const cat of pair)cat.visible=selected && cat===held && cooldown<RECOVERY*.55;
       if(selected){
         const f=player.figure;camera.getWorldDirection(forward);
         player.heading=Math.atan2(forward.x,forward.z);f.root.rotation.y=player.heading;
-        const swing=clamp((cooldown-.28)/.29,0,1);
+        const swing=clamp(2*cooldown/RECOVERY-1,0,1);
         const rigged=f.bones?.RightArm?.isBone===true;
         if(rigged){
           const shoulder=f.localJoint('RightArm');
@@ -244,7 +246,7 @@ export function makeCatToss(world,player){
           ball.v.subVectors(aim,held.position).normalize().multiplyScalar(9.1);ball.v.y+=2.15;
           ray.origin.copy(held.position);ray.direction.copy(ball.v).normalize();
           probe.select(ray,ball.v.length()*1.7,15,ball.items);
-          ball.life=1.7;ball.landAge=-1;ball.airtime=0;cooldown=.57;held.visible=false;sound.catToss(false);
+          ball.life=1.7;ball.landAge=-1;ball.airtime=0;cooldown=RECOVERY;held.visible=false;sound.catToss(false);
         }
       }
       advanceBalls(dt,sound);animateTurns(dt);

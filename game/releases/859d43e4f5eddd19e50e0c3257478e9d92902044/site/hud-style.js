@@ -260,6 +260,9 @@ export const hudStyle = `
   .phone-help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
   .phone-help dt { font-weight: bold; }
   .phone-help dd { margin: 0; text-align: right; }
+  .phone-fullscreen p, .phone-fullscreen ol { font: 15px/1.4 system-ui,sans-serif; margin: 10px 0; }
+  .phone-fullscreen ol { padding-left: 22px; }
+  .phone-fullscreen li + li { margin-top: 7px; }
   .bag-items details { border-bottom: 1px solid #718469; }
   .bag-items details:first-child { border-top: 1px solid #718469; }
   .bag-items summary { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; align-content: center;
