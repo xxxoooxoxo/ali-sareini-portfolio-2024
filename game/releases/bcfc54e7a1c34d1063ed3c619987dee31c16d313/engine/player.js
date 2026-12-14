@@ -5,16 +5,18 @@ import { Figure } from './figure.js';
 import { AliPlayer } from './ali-player.js';
 const makePlayerFigure = look => look.portrait === 'ali' ? new AliPlayer(look) : new Figure(look);
 import { CharacterMotor, MOTION } from './movement.js';
+import { makeMouseLook, makePressBuffer } from './mouse-look.js';
 import { CAT_TOSS } from './weapon-models.js';
 
 const GAME_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','AltLeft','AltRight','Space','KeyC','KeyE','KeyR','KeyQ','KeyJ','KeyL']);
 const turnToward = (from,to,share) => from+Math.atan2(Math.sin(to-from),Math.cos(to-from))*share;
 
-export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
-  const keys=new Set(),drags=new Map();let jumpPending=false,touchSprint=false,takeControl=false,lastPointer='mouse',dragged=false,dragDistance=0;
-  let offeredAction = null, pressedAction = null, punchPending = false;
+export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUnavailable){
+  const keys=new Set(),drags=new Map();let jumpPending=false,touchSprint=false,takeControl=false;
+  let offeredAction = null, pressedAction = null;
   let tunePending = false;
-  let firePending=false, fireHeld=false;
+  const gearPress = makePressBuffer(), punchPress = makePressBuffer();
+  let fireHeld=false;
   const gearButton=document.createElement('button');
   gearButton.type='button'; gearButton.className='gear-key'; gearButton.setAttribute('aria-keyshortcuts','Q');
   gearButton.innerHTML='<i aria-hidden="true"></i><span>Gear</span><kbd aria-hidden="true">Q</kbd>';
@@ -55,9 +57,9 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   const input={keys,stick:{x:0,y:0},lookX:0,lookY:0,zoom:0,used:false,suspended:false,resetVersion:0,gear:0,get touch(){return actions.classList.contains('touch');}};
   const use=()=>{takeControl=true;actions.classList.add('active');if(!input.used){input.used=true;onFirstUse?.();}};
   const rememberPointer = (e) => {
-    lastPointer = e.pointerType || 'mouse';
-    actions.classList.toggle('touch', lastPointer === 'touch');
+    actions.classList.toggle('touch', e.pointerType === 'touch');
   };
+  const mouse = makeMouseLook(stage, input, use, onMouseUnavailable);
   const focus=()=>stage.focus({preventScroll:true});
   const active=()=>!input.suspended && !stage.inert && (document.activeElement === document.body ||
     document.pointerLockElement===stage || stage.contains(document.activeElement));
@@ -73,7 +75,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
 
   input.selectGear = index => {
     if(!firearmsEnabled && index!==CAT_TOSS)index=0;
-    input.gear=index; firePending=fireHeld=false;
+    input.gear=index; gearPress.clear(); punchPress.clear(); fireHeld=false;
     gearButton.querySelector('span').textContent=!index && !firearmsEnabled ? 'Equip cat' : gearNames[index];
     const next=nextGear(index);
     gearButton.setAttribute('aria-label',(index ? gearNames[index] : 'Unarmed')+' · '+(next===0 ? 'Holster' : 'Equip '+gearNames[next]));
@@ -107,14 +109,11 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   gearButton.addEventListener('pointerdown',e=>{e.stopPropagation();rememberPointer(e);});
   gearButton.addEventListener('dblclick',e=>e.stopPropagation());
   gearButton.addEventListener('click',e=>{e.stopPropagation();cycleGear();});
-  input.consumeFire=()=>{
-    const fire=firePending || (input.gear===2 && (fireHeld || keys.has('KeyJ')));
-    firePending=false; return fire;
-  };
+  input.consumeFire = ready => gearPress.consume(ready) || (input.gear===2 && (fireHeld || keys.has('KeyJ')));
   input.axes=()=>({ahead:Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown'))-input.stick.y,right:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))+input.stick.x,run:held('ShiftLeft','ShiftRight')||touchSprint||stickSprint,walk:held('AltLeft','AltRight'),jump:held('Space'),lookBack:held('KeyC')});
   input.consumeJump=()=>{const value=jumpPending;jumpPending=false;return value;};
   input.consumeControl=()=>{const value=takeControl;takeControl=false;return value;};
-  input.consumePunch = () => { const pressed = punchPending; punchPending = false; return pressed; };
+  input.consumePunch = punchPress.consume;
   input.consumeInteraction = () => {
     const action = pressedAction;
     pressedAction = null;
@@ -123,7 +122,8 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   input.reset=()=>{
     keys.clear(); drags.clear(); heldPedals.clear(); releaseStick();
     input.lookX=input.lookY=input.zoom=0;
-    jumpPending=touchSprint=takeControl=tunePending=firePending=fireHeld=punchPending=false;
+    jumpPending=touchSprint=takeControl=tunePending=fireHeld=false;
+    gearPress.clear(); punchPress.clear();
     pressedAction=null; input.resetVersion++; sprint.setAttribute('aria-pressed','false');
   };
   input.setVehicle = mode => {
@@ -155,15 +155,13 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
     if (document.activeElement === document.body) focus();
     if (e.code === 'KeyL') {
       if (e.repeat || e.altKey) return;
-      if (document.pointerLockElement === stage) document.exitPointerLock();
-      else {
-        try { stage.requestPointerLock?.()?.catch?.(() => {}); } catch { /* Drag-look is always available. */ }
-      }
+      if (mouse.locked()) document.exitPointerLock();
+      else mouse.capture();
     }
     if (e.code==='KeyQ' || e.code==='KeyJ') {
       if (e.metaKey || e.ctrlKey || e.altKey || !canEquip()) return;
       if (!e.repeat && !keys.has(e.code)) {
-        if(e.code==='KeyQ') cycleGear(); else if(input.gear) firePending=true;
+        if(e.code==='KeyQ') cycleGear(); else if(input.gear) gearPress.press();
       }
     }
     if (e.code === 'KeyR') {
@@ -179,7 +177,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
     if (e.code === 'KeyJ' && !input.gear) {
       if (!pedals.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
       if (onActionButton) focus();
-      if (!e.repeat && !keys.has(e.code)) punchPending = true;
+      if (!e.repeat && !keys.has(e.code)) punchPress.press();
     }
     actions.classList.remove('touch');
     e.preventDefault();if(e.code==='Space'&&!keys.has('Space')&&!e.repeat)jumpPending=true;keys.add(e.code);use();
@@ -187,15 +185,20 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   addEventListener('keyup',e=>keys.delete(e.code));
   addEventListener('blur',()=>input.reset());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)input.reset();});
-  document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==stage)input.reset();});
-  document.addEventListener('mousemove',e=>{if(!input.suspended&&document.pointerLockElement===stage){input.lookX+=e.movementX;input.lookY+=e.movementY;use();}});
   stage.addEventListener('pointerdown',e=>{
-    if(input.suspended||e.target.closest?.('.game-actions,.drive-controls'))return;
-    focus();use();rememberPointer(e);dragged=false;dragDistance=0;
-    if(document.pointerLockElement===stage){
-      if(e.button===0 && input.gear) fireHeld=firePending=true;
-      return;
+    if(input.suspended || stage.inert || e.target.closest?.('button,.game-actions,.drive-controls,.life-shortcuts'))return;
+    focus();use();rememberPointer(e);
+    if(e.pointerType==='mouse' && e.button===0 && !e.ctrlKey && !e.metaKey){
+      const captured = mouse.locked();
+      mouse.capture();
+      // Record the down edge once. A lock change can retarget or suppress
+      // click, and small aiming movements should never swallow a press.
+      if(canEquip()){
+        if(input.gear){gearPress.press();fireHeld=true;}
+        else if(captured) punchPress.press();
+      }
     }
+    if(mouse.locked())return;
     try{stage.setPointerCapture(e.pointerId);}catch{}
     const r = stage.getBoundingClientRect();
     const look = e.pointerType !== 'touch' || e.clientX-r.left > r.width/2;
@@ -212,7 +215,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   stage.addEventListener('pointermove',e=>{
     if(document.pointerLockElement===stage)return;
     const d=drags.get(e.pointerId);if(!d)return;
-    const dx=e.clientX-d.x,dy=e.clientY-d.y;if(!dx&&!dy)return;dragDistance+=Math.hypot(dx,dy);if(dragDistance>4)dragged=true;use();
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;if(!dx&&!dy)return;use();
     if(d.look){input.lookX+=dx;input.lookY+=dy;d.x=e.clientX;d.y=e.clientY;}
     else {
       // A radial gate keeps diagonal movement proportional. Pull past the
@@ -227,10 +230,6 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   });
   const release=e=>{if (stickId === e.pointerId) releaseStick(); drags.delete(e.pointerId);};
   stage.addEventListener('pointerup',release);stage.addEventListener('pointercancel',release);stage.addEventListener('lostpointercapture',release);
-  stage.addEventListener('click',e=>{
-    if(input.suspended||e.target.closest?.('.game-actions,.drive-controls')||lastPointer!=='mouse'||dragged||document.pointerLockElement===stage)return;
-    if(input.gear && e.button===0) firePending=true;
-  });
   stage.addEventListener('contextmenu',e=>e.preventDefault());
   stage.addEventListener('wheel',e=>{
     if (input.suspended || e.ctrlKey || e.metaKey) return;
@@ -278,17 +277,19 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged){
   interact.addEventListener('click', e => {
     if (e.detail === 0) { focus(); use(); pressedAction = offeredAction; }
   });
-  press(punch, () => { if (!input.suspended && pedals.hidden) punchPending = true; });
+  press(punch, () => { if (!input.suspended && pedals.hidden) punchPress.press(); });
   punch.addEventListener('click', e => {
-    if (e.detail === 0 && !input.suspended && pedals.hidden) { focus(); use(); punchPending = true; }
+    if (e.detail === 0 && !input.suspended && pedals.hidden) { focus(); use(); punchPress.press(); }
   });
   actions.addEventListener('dblclick',e=>e.stopPropagation());
-  press(fireButton,()=>{if(input.gear && canEquip()) fireHeld=firePending=true;});
-  fireButton.addEventListener('click',e=>{if(!e.detail && input.gear && canEquip()){focus();use();firePending=true;}});
+  press(fireButton,()=>{if(input.gear && canEquip()){fireHeld=true;gearPress.press();}});
+  fireButton.addEventListener('click',e=>{if(!e.detail && input.gear && canEquip()){focus();use();gearPress.press();}});
   for (const type of ['pointerup','pointercancel','lostpointercapture']) {
     fireButton.addEventListener(type,()=>{fireHeld=false;});
   }
-  stage.addEventListener('pointerup',e=>{if(e.pointerType==='mouse') fireHeld=false;});
+  for(const type of /** @type {const} */ (['pointerup','pointercancel'])) {
+    document.addEventListener(type,e=>{if(e.pointerType==='mouse')fireHeld=false;},true);
+  }
   press(jump,()=>jumpPending=true);press(sprint,()=>{touchSprint=true;sprint.setAttribute('aria-pressed','true');});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])sprint.addEventListener(type,()=>{touchSprint=false;sprint.setAttribute('aria-pressed','false');});
   jump.addEventListener('click',e=>{if(e.detail===0){focus();use();jumpPending=true;}});

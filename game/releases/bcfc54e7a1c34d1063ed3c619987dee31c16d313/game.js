@@ -90,10 +90,10 @@ async function startGame(BUILDERS, first, loading) {
       if (wasArmed) player.sync(0);
       draw();
     }
-  });
+  }, () => showCaption('Drag to look', 'Mouse lock unavailable'));
   let catToss=null;
   const sound = makeWorldAudio(stage);
-  const chapterHint = '<span class="keys"><kbd>WASD</kbd> Move <i></i> Drag to look <i></i> <kbd>E</kbd> Interact</span>' +
+  const chapterHint = '<span class="keys"><kbd>WASD</kbd> Move <i></i> Click to look <i></i> <kbd>Esc</kbd> Free mouse</span>' +
     '<span class="fingers">Drag left to move <i></i> Drag right to look</span>' +
     '<span class="hint-route"><b>◆</b> Follow the diamond <i></i> <b>✦</b> Find a souvenir</span>';
   const player = new Player(you), rig = new FollowCamera(camera);
@@ -474,7 +474,6 @@ async function startGame(BUILDERS, first, loading) {
     if (n >= 1 && n <= chapters.length) travel(n - 1);
     if (e.code === 'KeyF') toggleFull();
   });
-  stage.addEventListener('dblclick', () => { if (!input.touch && !input.gear) toggleFull(); });
   reflectFullscreen();
   if (fullButton) {
     fullButton.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a drag on the game
@@ -522,7 +521,9 @@ async function startGame(BUILDERS, first, loading) {
       player.figure.root.visible = true;
       world.opening.actor(player.figure, time);
     }
-    const action=input.consumeFire(),tagging=input.gear===CAT_TOSS;
+    const tagging=input.gear===CAT_TOSS;
+    const activeGear=tagging ? catToss : weapons;
+    const action=input.consumeFire(!activeGear || activeGear.ready(dt));
     if (input.firearms.enabled) {
       if (input.gear && !tagging && !weapons) {
         weapons = makeWeapons();
@@ -549,7 +550,7 @@ async function startGame(BUILDERS, first, loading) {
 
     const pressed = input.consumeInteraction();
     const exploring = !shot.on && !inside && $('title').classList.contains('off') && !$('fade').classList.contains('on');
-    const punchPressed = input.consumePunch();
+    const punchPressed = input.consumePunch(combat.ready(dt));
     if (!riding) combat.update(dt, exploring && punchPressed);
     for (const tick of world.ticks) tick(time, dt, player);
     if (checkpoint && shot.on && world.opening.actor) checkpoint.visible = false;
@@ -580,7 +581,7 @@ async function startGame(BUILDERS, first, loading) {
   await readyTextures();
   if(['cats','foam'].includes(new URLSearchParams(location.search).get('gear'))){
     input.selectGear(CAT_TOSS);shot.on=false;shot.blend=1;
-    $('hint').innerHTML=input.touch ? 'Drag right to aim · tap Toss to send a cat' : 'Drag to aim · click or J to toss a cat';
+    $('hint').innerHTML=input.touch ? 'Drag right to aim · tap Toss to send a cat' : 'Click to toss · move mouse to aim · Esc frees mouse';
   }
   update(0);
   draw();

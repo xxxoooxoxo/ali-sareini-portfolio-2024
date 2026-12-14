@@ -114,5 +114,5 @@ export function createCombat(world, player) {
     }
     return hit;
   }
-  return { update, reset };
+  return { update, reset, ready: dt => !player.grounded || cooldown <= dt };
 }
