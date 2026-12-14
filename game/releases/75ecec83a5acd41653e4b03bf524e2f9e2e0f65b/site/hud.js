@@ -4,6 +4,7 @@ import { circuitMap, drawRadar } from './radar.js';
 import { hudStyle } from './hud-style.js';
 import { portrait } from './phone-portrait.js';
 import { icon } from './icons.js';
+import { makeRadio } from './radio.js';
 
 /** @param {HTMLElement} stage
  * @param {{playable: (id:string)=>boolean, visit: (index:number)=>void, drive: ()=>void, pause: (paused:boolean)=>void,
@@ -87,7 +88,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
           <dt>L / Esc</dt><dd>Lock / free mouse</dd><dt>C</dt><dd>Look back</dd>
           <dt>E</dt><dd>Interact</dd><dt>Q / J</dt><dd>Gear / use</dd>
           <dt>P / I</dt><dd>Phone / bag</dd><dt>1–${chapters.length}</dt><dd>Visit chapter</dd>
-          <dt>V</dt><dd>Postcard</dd><dt>F</dt><dd>Full screen</dd>
+          <dt>M</dt><dd>Ali’s radio</dd><dt>V</dt><dd>Postcard</dd><dt>F</dt><dd>Full screen</dd>
         </dl>
         <h3>Wheels</h3>
         <p>Use W and S to accelerate or brake, A and D to steer. R tunes the car radio. Press E to get off or park.</p>
@@ -101,6 +102,8 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     <div class="phone-softkeys"><button type="button">Chapters</button><button type="button">Close</button></div>`;
   document.body.append(phone);
   const [about, directory, bag, help, photo] = phone.querySelectorAll('section');
+  const radio = makeRadio(hud, phone);
+  const pages = phone.querySelectorAll('section');
   const print = photo.querySelector('img'), save = photo.querySelector('a');
   function clearPrint() {
     print.removeAttribute('src');
@@ -213,15 +216,17 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     if (launcher.disabled) return;
     if (page === directory) directory.insertBefore(driveRow,directory.querySelector('.phone-legend'));
     else if (driveRow.parentElement !== about) about.insertBefore(driveRow,about.querySelector('.phone-bag') ?? about.querySelector('nav'));
-    for (const screen of [about, directory, bag, help, photo]) screen.hidden = page !== screen;
+    for (const screen of pages) screen.hidden = page !== screen;
     phone.querySelector('.phone-screen').scrollTop = 0;
     clearPrint();
     if (page === bag) renderBag();
+    else if (page === radio.page) status.textContent = 'Spotify';
     else if (page === photo) { status.textContent = chapters[current].name; exposeFrame(); }
     else status.textContent = page === about ? 'Phonebook' : page === directory ? 'Navigation' : 'Game guide';
     menuKey.textContent = page === about ? 'Chapters' : 'Back';
     phone.setAttribute('aria-label', page === about ? profile.name + '’s phone' : page.querySelector('h2').textContent);
-    launcher.setAttribute('aria-expanded', String(page !== bag));
+    launcher.setAttribute('aria-expanded', String(page !== bag && page !== radio.page));
+    radio.button.setAttribute('aria-expanded', String(page === radio.page));
     bagLauncher.setAttribute('aria-expanded', String(page === bag));
     if (!phone.open) {
       const refreshClock = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
@@ -231,6 +236,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
       pause(true);
       phone.showModal();
     }
+    if (page === radio.page) radio.tick();
     const first = page === directory ? chapterButtons[current] : page.querySelector('h2');
     first?.focus();
   }
@@ -241,6 +247,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     clearInterval(clockTimer);
     pause(false);
     launcher.setAttribute('aria-expanded', 'false');
+    radio.button.setAttribute('aria-expanded', 'false');
     bagLauncher.setAttribute('aria-expanded', 'false');
     stage.focus({ preventScroll: true });
   }
@@ -251,6 +258,8 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
   }
   connectLauncher(launcher, about);
   connectLauncher(bagLauncher, bag);
+  connectLauncher(radio.button, radio.page);
+  radio.row.addEventListener('click', () => openPage(radio.page));
   menuKey.addEventListener('click', () => openPage(about.hidden ? about : directory));
   closeKey.addEventListener('click', closePhone);
   phone.addEventListener('cancel', e => { e.preventDefault(); closePhone(); });
@@ -259,12 +268,14 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     const r = phone.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closePhone();
   });
+  const pageKeys = new Map([['KeyP', about], ['KeyI', bag], ['KeyV', photo], ['KeyM', radio.page]]);
   addEventListener('keydown', e => {
-    if (!['KeyP','KeyI','KeyV'].includes(e.code) || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
+    const page = pageKeys.get(e.code);
+    if (!page || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
         (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
     e.preventDefault();
-    if (phone.open && ((e.code === 'KeyP' && bag.hidden) || (e.code === 'KeyI' && !bag.hidden) || (e.code === 'KeyV' && !photo.hidden))) closePhone();
-    else openPage(e.code === 'KeyI' ? bag : e.code === 'KeyV' ? photo : about);
+    if (phone.open && (e.code === 'KeyP' ? bag.hidden : !page.hidden)) closePhone();
+    else openPage(page);
   });
   phone.addEventListener('keydown', e => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -278,7 +289,9 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
 
   return {
     get isOpen() { return phone.open; },
-    setTraveling(traveling) { launcher.disabled = bagLauncher.disabled = traveling; },
+    setTraveling(traveling) {
+      launcher.disabled = bagLauncher.disabled = radio.button.disabled = traveling;
+    },
     setDriving(driving, circuit = null) {
       gauges.toggleAttribute('hidden', !driving);
       drawLap = driving ? circuitMap(gauges.querySelector('canvas'), circuit) : null;

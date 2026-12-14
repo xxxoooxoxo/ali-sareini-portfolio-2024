@@ -515,6 +515,7 @@ async function startGame(BUILDERS, first, loading) {
         else sound.cue('stone',player.running ? .24 : .17,side ? 1.04 : .96);
       }
     }
+    if (player.figure.founder && !shot.on) player.figure.expression(time, .15);
     rig.update(dt, player, world, input);
     if (world.opening && (shot.on || shot.blend < 1)) frameOpening(dt);
     if (shot.on && world.opening.actor) {

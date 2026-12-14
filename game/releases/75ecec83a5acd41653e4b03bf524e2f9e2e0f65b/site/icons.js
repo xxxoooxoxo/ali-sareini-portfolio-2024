@@ -1,5 +1,8 @@
 // Tiny two-tone sprites, aligned to the same 16px grid as the radar markings.
 const sprites = {
+  radio: `<path d="M2 6h1V5h2V4h2V3h2V2h2V1h3v1h-2v1h-2v1H8v1H6v1h8v1h1v8H1V7h1z" fill="#e9ce93"/>
+    <path d="M2 7h12v2H2zm1 3h6v4H3zm8 0h2v3h-2z" fill="#283835"/>
+    <path d="M9 7h1v2H9z" fill="#ff9958"/><path d="M4 11h4v1H4zm0 2h4v1H4z" fill="#879886"/>`,
   phone: `<path d="M10 0h2v3h1v12h-1v1H4v-1H3V3h1V2h6z" fill="#d4d3bf"/>
     <path d="M5 4h6v5H5z" fill="#476657"/><path d="M6 5h4v2H6z" fill="#c6e6ae"/>
     <path d="M5 10h2v1H5zm4 0h2v1H9zm-4 2h2v1H5zm4 0h2v1H9z" fill="#364341"/> `,

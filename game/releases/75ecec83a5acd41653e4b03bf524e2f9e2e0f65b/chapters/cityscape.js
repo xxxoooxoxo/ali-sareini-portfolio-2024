@@ -6,11 +6,12 @@ import { Cars } from '../engine/cars.js';
 import { Figure } from '../engine/figure.js';
 import { surface } from './sf-textures.js';
 import { facadeMaterial } from './city-facades.js';
+import { streetLevel, streetcarPose, halfWheelbase, railHeight } from '../engine/streetcar.js';
 import { cityEvening, roadLights } from './city-evening.js';
 
 const BLOCK = 72;
 const corners = [[-2,-1],[1,-1],[1,-2],[3,-2],[3,1],[2,1],[2,2],[-2,2]];
-export const streetLevel = x => 9*Math.sin(x/82) + 2*Math.sin((x+37)/47);
+export { streetLevel };
 
 function streetCircuit() {
   const path = new THREE.CurvePath(), sections=[];
@@ -340,28 +341,43 @@ export function makeCityscape() {
   tiledRoof(gateY+10.14,16,2.12);
   // A cream-and-oxblood heritage streetcar at the curbside stop. The rails
   // and contact wire share the same alignment as the pole on its clerestory.
-  const tx=-21,tz=-80.05,ty=streetLevel(tx);
+  const tz=-80.05;
   const tram=new THREE.Group(), firstTramBox=boxes.length, firstTramLamp=lights.length;
+  tram.name='Market streetcar';
   scene.add(tram);
-  for(const z of [tz-.71,tz+.71])ground(mats.paint,-133,53,z-.06,z+.06,.03,1,0x8c9090);
-  box(tx,ty+.64,tz,8.65,.72,1.93,0x733e39);
-  box(tx,ty+1.28,tz,8.65,.60,1.97,0x984f43);
-  box(tx,ty+1.58,tz,8.68,.12,1.99,0xe2c291);
-  box(tx,ty+2.08,tz,8.25,.90,1.8,0x62787a);
+  for(const z of [tz-.71,tz+.71])ground(mats.paint,-133,53,z-.06,z+.06,railHeight,1,0x8c9090);
+  // Build around the midpoint between the two trucks so the entire car,
+  // including the signs and lights, tilts about the rails at its feet.
+  for(const side of [-1,1])box(side*halfWheelbase,.16,0,1.28,.32,1.62,0x343234);
+  box(0,.64,0,8.65,.72,1.93,0x733e39);
+  box(0,1.28,0,8.65,.60,1.97,0x984f43);
+  box(0,1.58,0,8.68,.12,1.99,0xe2c291);
+  box(0,2.08,0,8.25,.90,1.8,0x62787a);
   for(const side of [-1,1])for(let j=0;j<=9;j++){
-    box(tx-4.11+j*.913,ty+2.10,tz+side*.91,.09,1.07,.10,0xd5b486);
+    box(-4.11+j*.913,2.10,side*.91,.09,1.07,.10,0xd5b486);
   }
-  box(tx,ty+2.66,tz,8.63,.22,2.06,0xe2cc9e);
-  box(tx,ty+2.86,tz,5.8,.31,1.1,0x845c4d);
-  box(tx,ty+3.04,tz,6.0,.09,1.24,0xa18973);
-  const pole=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(tx,ty+3.04,tz),new THREE.Vector3(tx+4.1,ty+5.6,tz),new THREE.Vector3(tx+5.7,ty+6.4,tz)]);
+  box(0,2.66,0,8.63,.22,2.06,0xe2cc9e);
+  box(0,2.86,0,5.8,.31,1.1,0x845c4d);
+  box(0,3.04,0,6.0,.09,1.24,0xa18973);
+  const tip=new THREE.Vector3(5.7,6.4,0);
+  const pole=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,3.04,0),new THREE.Vector3(4.1,5.6,0),tip]);
   tram.add(new THREE.Line(pole,new THREE.LineBasicMaterial({color:0x52484a})));
-  wire.push(-143,streetLevel(-143)+6.4,tz,0,streetLevel(0)+6.4,tz,0,streetLevel(0)+6.4,tz,72,streetLevel(72)+6.4,tz);
-  tram.add(sign('F  MARKET',1.50,.37,tx-4.35,ty+2.62,tz,-Math.PI/2,'#302f30','#f6ca83'));
-  tram.add(sign('MUNICIPAL RAILWAY',3.85,.37,tx,ty+1.21,tz+.995,0,'#79423a','#f0d5a3'));
-  for(const side of [-1,1])box(tx+side*4.31,ty+.96,tz,.08,.22,.24,0xffcd90,true);
+  for(let x=-143;x<72;x+=5)wire.push(x,streetLevel(x)+6.4,tz,x+5,streetLevel(x+5)+6.4,tz);
+  tram.add(sign('F  MARKET',1.50,.37,-4.35,2.62,0,-Math.PI/2,'#302f30','#f6ca83'));
+  tram.add(sign('MUNICIPAL RAILWAY',3.85,.37,0,1.21,.995,0,'#79423a','#f0d5a3'));
+  for(const side of [-1,1])box(side*4.31,.96,0,.08,.22,.24,0xffcd90,true);
   instances(new THREE.BoxGeometry(1,1,1),boxes.splice(firstTramBox),new THREE.MeshLambertMaterial(),tram);
   instances(new THREE.BoxGeometry(1,1,1),lights.splice(firstTramLamp),new THREE.MeshBasicMaterial(),tram);
+  function placeTram(time) {
+    const {x,y,tilt}=streetcarPose(time);
+    tram.position.set(x,y,tz);
+    tram.rotation.z=tilt;
+    // The spring pole touches the wire independently of the car's pitch.
+    tram.worldToLocal(tip.set(x+5.7,streetLevel(x+5.7)+6.4,tz));
+    pole.attributes.position.setXYZ(2,tip.x,tip.y,tip.z);
+    pole.attributes.position.needsUpdate=true;
+  }
+  placeTram(0);
   for(const [x,z,id] of [[-24,-82.6,6],[-22.8,-82.7,7],[-42,-61.2,8],[89,-133.3,9],[90.3,-133.3,10],
     [205,-31,11],[203.8,-30.3,12],[-16,133,13],[-17.5,132.8,14],[-133,36,15]]){
     const f=Figure.random(870+id,'shore');
@@ -407,12 +423,8 @@ export function makeCityscape() {
   const setEvening = cityEvening(scene,sky,ambient,sun,rim,pool,lamps);
   return {scene,lightAt,setEvening,paintRoad:roadLights(scene,streetLevel),...route,
     tick(dt) {
-      // A double-ended car dwells at each stop before returning along its track.
       tramTime=(tramTime+dt)%32;
-      const leg=tramTime<16 ? tramTime : 32-tramTime;
-      const phase=Math.max(0,Math.min(1,(leg-2)/12));
-      const dx=-22*phase*phase*(3-2*phase);
-      tram.position.set(dx,streetLevel(tx+dx)-ty,0);
+      placeTram(tramTime);
     },
     keepCameraClear(pivot,eye) {
       const dx=eye.x-pivot.x,dz=eye.z-pivot.z,steps=Math.ceil(Math.hypot(dx,dz)/.5);

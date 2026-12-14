@@ -17,47 +17,54 @@ const PITCH_Z = -11.43;
 
 function pitch(world) {
   const amayr = new Figure({
-    ...wardrobe.yc, portrait:'amayr', height:1.91, hairStyle:'short', hair:[23,21,20],
-    skin:[154,99,69], bottom:[30,59,94], idleStyle:'relaxed',
+    ...wardrobe.yc, portrait:'amayr', height:1.89, physique:'regular', hairStyle:'short', hair:[23,21,20],
+    skin:[154,99,69], bottom:[34,64,98], idleStyle:'relaxed',
   });
   amayr.place(-.085,RISER.top,PITCH_Z,-.035);
   amayr.root.name = 'Amayr';
   world.scene.add(amayr.root);
   world.post(-.085,PITCH_Z,.29,1.94);
 
-  const mic = new THREE.Group(), black=lit(0x171b21);
-  mic.name='YC microphone';
-  mic.add(new THREE.Mesh(new THREE.CylinderGeometry(.021,.016,.214,12),black));
-  const windscreen=new THREE.Mesh(new THREE.SphereGeometry(.039,12,9),lit(0x2b3036));
-  windscreen.position.y=.141; windscreen.scale.y=1.17; mic.add(windscreen);
-  const flag=new THREE.Mesh(new THREE.BoxGeometry(.069,.062,.062),basic(0xf76a12));
-  flag.position.y=.076; mic.add(flag);
-  const letter=new THREE.Mesh(new THREE.PlaneGeometry(.054,.054),basic(0xffffff,{map:drawTex(64,64,g=>{
-    g.fillStyle='white'; g.font='bold 58px Arial'; g.fillText('Y',12,54);
-  }),transparent:true}));
-  letter.position.set(0,.076,.038); mic.add(letter);
-  amayr.root.add(mic);
-  const live = amayr.bones?.RightHand?.isBone === true;
-  const hand = live ? amayr.bones.RightHand : amayr.arms[0].hand;
-  const palm = new THREE.Vector3(), grip = new THREE.Vector3(.038,.052,-.018);
+  // The prop and the curled fingers share the right hand in Blender.
+  // Point its grip axis at the mouth, preserving the authored wrist roll.
+  const mic = amayr.root.getObjectByName('Amayr_Microphone');
+  if (!(mic instanceof THREE.SkinnedMesh)) {
+    // The classic-script edition has a simpler, hinged character.
+    const hand = amayr.arms[0].hand;
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(.021,.016,.22,10),lit(0x171b21));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.04,10,8),lit(0x2b3036));
+    head.position.y=.13; stick.add(head); hand.add(stick);
+    amayr.arms[0].shoulder.rotation.x=-.45; amayr.arms[0].elbow.rotation.x=-2.1;
+    return;
+  }
+  const hand = amayr.bones.RightHand;
+  const inverse = mic.skeleton.boneInverses[mic.skeleton.bones.indexOf(hand)];
+  const rest = new THREE.Quaternion();
+  inverse.clone().invert().decompose(new THREE.Vector3(),rest,new THREE.Vector3());
+  const up = new THREE.Vector3(.27,.875,-.43).normalize();
+  const x = new THREE.Vector3(-.715,-.08,-.68);
+  const y = new THREE.Vector3().crossVectors(up,x).normalize();
+  x.crossVectors(y,up);
+  const grip = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,up)).multiply(rest);
+  const q = new THREE.Quaternion();
   function speak(t) {
     if (amayr.root.userData.recoiling) return;
     amayr.idle(t);
     const beat=Math.sin(2.5*t), turn=Math.sin(t*.84);
-    amayr.head.rotateY(.17*turn);
-    if (live) {
-      const h=amayr.localJoint('Head');
-      amayr.reach('Right',[-.17+.022*turn,h.y-.186+.012*beat,h.z+.268]);
-      amayr.reach('Left',[.223+.048*turn,h.y-.313+.063*beat,.267+.045*beat]);
-      amayr.aim(amayr.bones.LeftHand,[-.4,.55,.24]);
-      for (const name of ['RightHandIndex1','RightHandIndex2','RightHandIndex3']) amayr.bones[name].rotateX(.87);
-      amayr.bones.RightHandThumb2.rotateX(.48);
-    } else {
-      amayr.arms[0].shoulder.rotation.x=-.45; amayr.arms[0].elbow.rotation.x=-2.1;
-    }
-    hand.getWorldPosition(palm);
-    mic.position.copy(amayr.root.worldToLocal(palm)).add(grip);
-    mic.rotation.set(-.43,0,-.24);
+    // A small chest turn leads the gesture while the feet stay planted.
+    amayr.bones.Spine2.rotateY(.036*Math.sin(.84*t+.28));
+    amayr.head.rotateY(.16*turn);
+    amayr.head.rotateX(.045+.034*Math.sin(t*3.2));
+    const phrase = Math.max(0, .63 + .43*Math.cos(t*1.65));
+    amayr.expression(t+.46, .47+.15*beat, phrase*(.47+.32*Math.sin(18*t)+.14*Math.cos(25*t)));
+    const h=amayr.localJoint('Head');
+    amayr.reach('Right',[-.176+.015*turn,h.y-.146+.012*beat,h.z+.236]);
+    const emphasis = (.52 + .48*Math.sin(2.5*t - .39)) * (.84+.16*Math.sin(1.67*t));
+    amayr.reach('Left',[.199+.022*turn,h.y-.303+.092*emphasis,.259+.043*emphasis]);
+    amayr.aim(amayr.bones.LeftHand,[-.52,.42+.36*emphasis,.52]);
+    amayr.bones.LeftHand.rotateY(-.19-.11*emphasis);
+    hand.parent.getWorldQuaternion(q).invert();
+    hand.quaternion.copy(q).multiply(amayr.root.quaternion).multiply(grip);
   }
   speak(0);
   world.ticks.push(speak);
@@ -185,11 +192,22 @@ export function buildYc({inventory}={}) {
   kit.finish(); bake.build();
 
   world.spots=memories.yc.map(({at:[x,z],within:r,text})=>({x,z,r,text}));
-  world.start={x:-4.28,z:8.61,heading:Math.PI,camYaw:1.47,camPitch:-.134};
+  world.start={x:-4.28,z:8.61,heading:Math.PI,camYaw:Math.PI/2,camPitch:-.134};
   world.opening={
     actor(ali,time) {
-      ali.place(-.65,RISER.top,PITCH_Z-.10,-.17).idle(time);
-      ali.head.rotateY(-.09+.16*Math.sin(time*.92));
+      // Keep the player's weight shift and planted shoes during the cutaway.
+      ali.place(-.65,RISER.top,PITCH_Z-.10,-.17);
+      if (ali.founder === true) {
+        ali.idle(time);
+        const breath = Math.sin(1.52*time);
+        ali.bones.Spine2.rotateY(-.04 + .027*Math.sin(time*.72));
+        ali.bones.RightArm.rotateX(.028*breath);
+        ali.bones.LeftForeArm.rotateX(-.035*Math.sin(1.52*time-.47));
+      }
+      ali.head.rotateY(-.068+.107*Math.sin(time*.92));
+      ali.head.rotateZ(-.036);
+      ali.head.rotateX(.021+.026*Math.sin(2.1*time));
+      ali.expression(time, .73+.15*Math.sin(1.65*time), .24+.09*Math.sin(1.65*time));
     },
     pos:[.23,1.585,3.85], look:[.018,1.665,PITCH_Z], portraitLook:[-.35,1.44,PITCH_Z],
     drift:[.34,.012,-.53], lookDrift:[-.04,-.018,0],

@@ -131,6 +131,51 @@ export const hudStyle = `
   #stage .life-shortcuts button:active { translate: 0 1px; }
   #stage .life-shortcuts button:disabled { opacity: .55; cursor: default; }
   #stage.driving .life-shortcuts .gear-key { display: none; }
+  .life-radio { position: absolute; z-index: 2; right: var(--safe-right); top: calc(var(--safe-top) + 54px);
+    display: flex; align-items: center; gap: 9px; max-width: min(270px,46vw); min-height: 46px;
+    border: 1px solid #e9e2c46e; border-left: 3px solid #e9ce93; border-radius: 4px;
+    background: var(--hud-dark); color: var(--hud-cream); padding: 5px 10px; cursor: pointer;
+    text-align: left; font: 500 15px/1.15 var(--pixel); touch-action: manipulation; }
+  .life-radio:is(:hover,:focus-visible) { outline: 2px solid var(--chapter-ink); outline-offset: 2px; }
+  .life-radio svg { flex: none; width: 26px; height: 26px; }
+  .life-radio span { min-width: 0; }
+  .life-radio strong, .life-radio small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .life-radio small { color: #e9ce93; font-size: 12px; }
+  .life-radio[data-live="true"] { border-left-color: #8fe6be; }
+  .life-radio[data-live="true"] small { color: #8fe6be; }
+  .radio-display { padding: 10px 12px; background: #22382e; color: #d9edb7; border-radius: 4px;
+    box-shadow: inset 1px 2px 2px #0c201b; text-align: center; overflow-wrap: anywhere; }
+  .radio-band { display: flex; gap: 10px; align-items: center; font-size: 13px; text-transform: uppercase; }
+  .radio-band i { flex: 1; height: 8px; border-bottom: 1px solid; background: repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 5px); }
+  .radio-band span::before { content: ''; display: inline-block; width: 7px; height: 7px; background: #86957c; margin-right: 5px; }
+  .phone-radio[data-live="true"] .radio-band span::before { background: #8fe6a2; box-shadow: 0 0 5px #8fe6a28c; }
+  .radio-cover { width: min(154px,32dvh,100%); aspect-ratio: 1; margin: 12px auto; display: grid; place-items: center; background: #1b2e26; }
+  .radio-cover > * { grid-area: 1 / 1; }
+  .radio-cover svg { width: 54%; height: 54%; }
+  .radio-cover img { width: 100%; height: auto; }
+  .radio-display strong { display: block; font: 600 20px/1.1 var(--pixel,'Pixelify Sans',monospace); }
+  .radio-display small { display: block; margin-top: 4px; font: 13px/1.3 system-ui,sans-serif; }
+  .radio-timeline:not([hidden]) { display: flex; align-items: center; gap: 7px; margin-top: 12px; font: 12px ui-monospace,monospace; }
+  .radio-timeline progress { flex: 1; width: 0; height: 7px; accent-color: #cce7a3; }
+  .phone-radio nav { margin-top: 12px; }
+  .phone-radio nav[hidden] { display: none; }
+  @media(max-height:480px) {
+    .phone-screen .phone-radio:not([hidden]) h2 { margin: 7px 0; font-size: 22px; }
+    .radio-display { display: grid; grid-template-columns: min(27dvh,30%) 1fr; gap: 6px 12px; align-items: center; text-align: left; }
+    .radio-cover { grid-column: 1; grid-row: 1 / 4; width: 100%; margin: 0; }
+    .radio-timeline:not([hidden]) { margin: 0; }
+    .phone-radio nav { margin-top: 6px; }
+  }
+  @media(max-width:540px), (max-height:480px) {
+    .life-radio { max-width: min(225px,58vw); padding: 5px 7px; font-size: 13px; gap: 6px; }
+    #stage.driving .life-radio { max-width: 44vw; }
+    .life-radio small { font-size: 11px; }
+    #stage:has(.inventory-pickup:not(:empty)) .life-radio { visibility: hidden; }
+  }
+  @media(max-width:342px) {
+    #stage:not(.driving) .life-radio { top: calc(var(--safe-top) + 102px); }
+    .life-radio svg { display: none; }
+  }
   .inventory-pickup { left: var(--safe-left); top: calc(var(--safe-top) + 68px); max-width: min(260px,calc(100% - 36px)); pointer-events: none;
     color: #fff3cb; font-size: 15px; line-height: 1.25; }
   .inventory-pickup:not(:empty) { display: flex; align-items: center; gap: 10px; padding: 8px 11px;
@@ -247,7 +292,7 @@ export const hudStyle = `
   .phone-softkeys button:active { background: #a9b4a5; }
   .phone-softkeys button:focus-visible { outline: 2px solid #ffd686; outline-offset: 2px; }
   @media(pointer:coarse), (max-width:830px) {
-    #stage .life-shortcuts kbd { display: none; }
+    #stage :is(.life-shortcuts,.life-radio) kbd { display: none; }
   }
   @media(max-width:670px), (max-height:450px) {
     #stage { --safe-left: max(10px,env(safe-area-inset-left)); --safe-right: max(10px,env(safe-area-inset-right));
