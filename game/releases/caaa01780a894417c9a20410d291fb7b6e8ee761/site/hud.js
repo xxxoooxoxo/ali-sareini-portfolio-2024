@@ -9,10 +9,9 @@ import { makeRadio } from './radio.js';
 /** @param {HTMLElement} stage
  * @param {{playable: (id:string)=>boolean, visit: (index:number)=>void, drive: ()=>void, pause: (paused:boolean)=>void,
  * inventory: ReturnType<typeof import('../engine/inventory.js').makeInventory>,
- * firearms: {enabled:boolean, setEnabled:(value:boolean)=>void},
  * toggleTape: ()=>void, takePhoto: ()=>string,
  * sound: {muted: boolean, playingTape:boolean, setMuted: (value:boolean)=>void}}} controls */
-export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inventory, firearms, toggleTape, takePhoto }) {
+export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inventory, toggleTape, takePhoto }) {
   const style = document.createElement('style');
   style.textContent = hudStyle;
   document.head.append(style);
@@ -67,8 +66,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
           <a target="_blank" rel="noopener noreferrer">Nautilus <span aria-hidden="true">↗</span></a>
           <a target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">↗</span></a>
         </nav>
-        <div class="phone-list phone-audio"><button type="button" role="switch" aria-label="Game sound">Game sound <span aria-hidden="true"></span></button>
-          <button type="button" role="switch" aria-label="Firearms">Firearms <span aria-hidden="true"></span></button></div>
+        <div class="phone-list phone-audio"><button type="button" role="switch" aria-label="Game sound">Game sound <span aria-hidden="true"></span></button></div>
       </section>
       <section class="phone-chapters" hidden><h2 tabindex="-1">Chapters</h2><nav class="phone-list" aria-label="Visit a chapter"></nav>
         <p class="phone-legend"><span>◆ Destination</span><span>✦ Souvenir</span><span>● Interaction</span><span>♪ Radio</span><span>▲ You</span></p></section>
@@ -161,16 +159,6 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     showSoundSetting();
   });
   let current = -1, lastMapTime = -Infinity, clockTimer = 0, pickupTimer = 0;
-  const firearmsSwitch=about.querySelector('[aria-label="Firearms"]');
-  function showFirearmsSetting(){
-    firearmsSwitch.setAttribute('aria-checked',String(firearms.enabled));
-    firearmsSwitch.querySelector('span').textContent=firearms.enabled?'On':'Off';
-  }
-  showFirearmsSetting();
-  firearmsSwitch.addEventListener('click',()=>{
-    firearms.setEnabled(!firearms.enabled);
-    showFirearmsSetting();
-  });
   const chapterButtons = chapters.map((chapter, index) => {
     const row = document.createElement('button');
     row.type = 'button';

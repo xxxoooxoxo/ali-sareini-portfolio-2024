@@ -714,7 +714,6 @@ export function buildUva({ inventory } = {}) {
   const animals=new Animals(world);
   animals.dog(7,-2.5,-1.2,{coat:'tan',pose:'sit',scale:.8,friendly:true});
   animals.pigeon(25,15,0,{radius:.5});animals.pigeon(24.5,14.2,1,{radius:.6});
-  bake.shadow(7,-2.5,.7,.35,.45);
   // People placed in each judged view, keeping the central route unobstructed.
   // The last four sit on the Rotunda steps. They face down the steps, so their legs rest on the step below.
   const close=[[1.7,-23,1],[3.2,-26,0],[-10,-9,1],[-8.5,-8.5,1],[17,31,0],[18,34,0],[26.5,-5,0],[27,9,0],[25,31,1],[23,36,0],[-25,8,0],[-25,-18,1],[-6,-51,1],[-4,-54,1],[4,-55,1],[7,-52,1]];

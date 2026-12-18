@@ -69,7 +69,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   const fireButton=/** @type {HTMLButtonElement} */ (actions.querySelector('[data-action="fire"]'));
   const firearmPreference='life-game.firearms-enabled';
   let firearmsEnabled=false;
-  try { firearmsEnabled=localStorage.getItem(firearmPreference)==='1'; } catch { /* Storage is optional. */ }
+  try { localStorage.removeItem(firearmPreference); } catch { /* Storage is optional. */ }
   function nextGear(index) {
     if (firearmsEnabled) return (index + 1) % gearNames.length;
     return index === 0 ? CAT_TOSS : 0;
@@ -96,7 +96,6 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
       if (enabled === firearmsEnabled) return;
       const wasArmed=input.gear!==0 && input.gear!==CAT_TOSS;
       firearmsEnabled=enabled;
-      try { localStorage.setItem(firearmPreference,enabled?'1':'0'); } catch { /* Keep the session preference. */ }
       input.selectGear(input.gear);
       onFirearmsChanged?.(enabled,wasArmed);
     },
@@ -324,14 +323,18 @@ export class Player {
   }
   update(dt,world,input,camYaw){
     if(input.resetVersion!==undefined&&input.resetVersion!==this.inputVersion){this.motor.cancelInput();this.inputVersion=input.resetVersion;}
-    const axes=input.axes();this.running=Boolean(axes.run&&!axes.walk);
+    const controls=input.axes(), jumpPressed=input.consumeJump?.()||false;
+    const approach=world.pet?.steer(dt,controls,jumpPressed || controls.jump || input.gear || !this.grounded);
+    const axes=approach || controls;
+    this.running=Boolean(axes.run&&!axes.walk);
     const beforeX = this.motor.velocity.x, beforeZ = this.motor.velocity.z;
-    this.motor.update(dt,world,{...axes,jumpPressed:input.consumeJump?.()||false},camYaw);
+    this.motor.update(dt,world,{...axes,jumpPressed},approach ? 0 : camYaw);
     this.landing=this.motor.landed ? LANDING_SECONDS : Math.max(0,this.landing-dt);
     // Resume on the leading foot, counting only travel after the touchdown substep.
     const strideLanding = this.motor.landed && this.speed > 1.5 && this.figure.airborne && this.figure.landingPhase;
     if (strideLanding) this.phase = this.figure.landingPhase();
-    if(this.motor.desiredHeading!==null)this.heading=turnToward(this.heading,this.motor.desiredHeading,1-Math.exp(-dt*12));
+    const heading=approach?.heading ?? this.motor.desiredHeading;
+    if(heading!==null)this.heading=turnToward(this.heading,heading,1-Math.exp(-dt*12));
     const actual=dt>0?this.motor.distance/dt:0,want=clamp(actual/(this.running?MOTION.sprint:MOTION.jog),0,1);
     // Bank toward the acceleration across the runner's path. A straight start, stop or reversal has no side force.
     const beforeSpeed = Math.hypot(beforeX, beforeZ);
@@ -374,6 +377,7 @@ export class FollowCamera {
 
   reset(player) {
     this.groundY=player.pos.y; this.focusY=null; this.clearance=null;
+    this.petView=null;
     this.hold=0; this.aimMix=0;
   }
 
@@ -386,7 +390,7 @@ export class FollowCamera {
     }
     this.hold = Math.max(0, this.hold - dt);
     // While you walk, the camera swings round to sit behind you. It does not when you walk toward it.
-    if (player.moving > 0.3 && !this.hold && !input.gear) {
+    if (player.moving > 0.3 && !this.hold && !input.gear && !world.pet) {
       const behind = player.heading - Math.PI / 2;
       this.yaw = turnToward(this.yaw, behind, (1 - Math.exp(-dt * 1.6)) * clamp(0.5 + 0.5 * Math.cos(behind - this.yaw)));
     }
@@ -433,5 +437,50 @@ export class FollowCamera {
     if (room) player.figure.root.visible = dist > .85;
     this.camera.position.set(cx, Math.min(cy, room?.ceiling ?? Infinity), cz);
     this.camera.lookAt(cx + dx*dist, py, cz + dz*dist);
+    if (world.pet || this.petView) {
+      this.framePet(dt,world,player,new THREE.Vector3(cx+dx*dist,py,cz+dz*dist));
+    }
+  }
+
+  // A view straight over the player's shoulder hides the dog. Move around
+  // the pair for the stroke, preserving the player's normal zoom and yaw.
+  framePet(dt,world,player,look) {
+    const pet=world.pet, camera=this.camera;
+    const halfHeight=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
+    const close=Math.max(1,1.04/camera.aspect)/halfHeight;
+    if (pet && this.petView?.pet!==pet) {
+      if (Math.hypot(player.pos.x-pet.goal.x,player.pos.z-pet.goal.z)>.4) return;
+      // Keep a clear line of sight past the handler and the promenade
+      // planters. Choose once so a passing walker can't flip the shot.
+      const side=pet.turn>.35 ? 1 : -1;
+      const x=(pet.goal.x+pet.dog.position.x)/2, z=(pet.goal.z+pet.dog.position.z)/2;
+      const from=Math.atan2(camera.position.x-x,camera.position.z-z);
+      let best=-Infinity, angle;
+      for(const offset of [1.38,1.7,1.12,2.1,-1.38,-1.7,-1.12,-2.1]){
+        const a=pet.heading+side*offset;
+        let r=.2;
+        while(r<close+.2 && !world.blocked(x+Math.sin(a)*r,z+Math.cos(a)*r,.32,1)) r+=.12;
+        const arc=Math.abs(turnToward(0,a-from,1));
+        const score=r-Math.max(0,arc-2)-(offset<0 ? .55 : 0);
+        if(score>best){best=score;angle=a;}
+        if(r>=close+.2 && arc<=2 && offset>0)break;
+      }
+      this.petView={pet,angle,mix:0};
+    }
+    const view=this.petView;
+    view.mix=clamp(view.mix+(pet && pet.elapsed<1.56 ? dt/.60 : -dt/.55));
+    if (!view.mix) { this.petView=null; return; }
+    const mix=view.mix**2*(3-2*view.mix);
+    const center=player.pos.clone().lerp(view.pet.dog.position,.51);
+    center.y+=.76;
+    const delta=camera.position.clone().sub(center);
+    const start=Math.atan2(delta.x,delta.z);
+    // Keep the arc continuous when walking around the back crosses ±π.
+    view.arc=turnToward(view.arc ?? 0,view.angle-start,1);
+    const yaw=start+view.arc*mix;
+    const radius=Math.hypot(delta.x,delta.z)*(1-mix)+close*mix;
+    camera.position.set(center.x+Math.sin(yaw)*radius,
+      center.y+delta.y*(1-mix)+.47*mix,center.z+Math.cos(yaw)*radius);
+    camera.lookAt(look.lerp(center,mix));
   }
 }

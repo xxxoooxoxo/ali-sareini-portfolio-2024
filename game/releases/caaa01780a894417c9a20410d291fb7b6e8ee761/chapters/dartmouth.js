@@ -127,7 +127,8 @@ export function buildDartmouth({ inventory } = {}) {
     m.rotation.set(-Math.PI/2,0,angle);m.position.y=.022;scene.add(m);
   }
 
-  for(const [x,z,w,d] of [[0,-28,12,26],[28,9,17,10],[-29,-20,19,9],[-5,30,14,9],[-5,14,12,12]])flat(x-w/2,x+w/2,z-d/2,z+d/2,slushTex,3,.035);
+  const slushHeight = .035;
+  for(const [x,z,w,d] of [[0,-28,12,26],[28,9,17,10],[-29,-20,19,9],[-5,30,14,9],[-5,14,12,12]])flat(x-w/2,x+w/2,z-d/2,z+d/2,slushTex,3,slushHeight);
 
   flat(55,62,-52,52,details.paving,3,.006);flat(-62,-55,-52,52,details.paving,3,.006);
 
@@ -376,19 +377,20 @@ export function buildDartmouth({ inventory } = {}) {
   const halo = new THREE.SpriteMaterial({ map: softDot, transparent:true, color: rgb(255, 137, 36), opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   const pool = new THREE.MeshBasicMaterial({ map: glowTex, color: rgb(150, 96, 52), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   const posts = [], heads = [];
-  const lamp = (x,z) => {
+  const lamp = (x,z,glowHeight=.078) => {
     const fixture=props.lamp(x,z,0,{height:4.2,style:'lantern',solid:true,pool:false,color:0x718086});
     fixture.traverse(m=>{if(m.isMesh&&m.geometry.type==='BoxGeometry'&&m.material.isMeshBasicMaterial){m.material=m.material.clone();m.material.map=null;m.material.color=rgb(255,192,65);m.material.fog=false;}if(m.isMesh&&m.material.isMeshLambertMaterial){m.material=m.material.clone();m.material.emissive=rgb(34,26,16);m.material.emissiveMap=m.material.map;}});
     heads.push([.2,.4,.2,x,3.9,z]);
     // A camera-facing halo, with its centre just in front of the opaque lantern.
     const glow=new THREE.Sprite(halo);glow.position.set(x,3.93,z);glow.scale.setScalar(2.8);glow.center.set(.5,.5);scene.add(glow);
     const poolMesh=new THREE.Mesh(new THREE.PlaneGeometry(28,28),new THREE.MeshBasicMaterial({map:softDot,color:rgb(255,142,48),transparent:true,opacity:.40,blending:THREE.AdditiveBlending,depthWrite:false}));
-    poolMesh.rotation.x=-Math.PI/2;poolMesh.position.set(x,.078,z);scene.add(poolMesh);
+    poolMesh.rotation.x=-Math.PI/2;poolMesh.position.set(x,glowHeight,z);scene.add(poolMesh);
     if(z===-24){const light=new THREE.PointLight(0xffca92,9,10,2);light.position.set(x,3.7,z);scene.add(light);}
   };
   for (const z of [-44, -24, 24]) lamp(z===-24?8.5:(z % 16 ? 2.7 : -2.7), z);
   for (const x of [-30, 30]) lamp(x, 2.7);
-  for(const [x,z] of [[-30,-24],[-10,8],[-6,43]])lamp(x,z);
+  // Keep the glow on the packed snow so it doesn't cut through the paws.
+  lamp(-30,-24); lamp(-10,8,slushHeight+.001); lamp(-6,43);
   for (const [x, z] of [[-41, -49], [41, -49], [-41, 49], [41, 49], [3, -72], [-3, -84], [57, 9], [57, -9], [-57, 6], [-57, -10], [12, 65.5], [-30, 65.5], [-9, 56]]) lamp(x, z);
 
 
@@ -752,8 +754,8 @@ export function buildDartmouth({ inventory } = {}) {
   const builtProps=props.build();
   // A little warm bounce survives kit batching on the textured metal and wood.
   for(const m of builtProps)if(m.isMesh&&m.material.isMeshLambertMaterial&&m.material!==snowRoof){m.material.emissive=rgb(18,14,9);m.material.emissiveMap=m.material.map;}
-  const animals=new Animals(world);animals.dog(-10.3,11.2,2,{coat:'brown',pose:'sit',scale:.8,friendly:true});
-  bake.shadow(-10.3,11.2,.5,.3,.7);
+  const animals=new Animals(world);
+  animals.dog(-10.3,11.2,2,{y:slushHeight,coat:'brown',pose:'sit',scale:.8,friendly:true});
 
   // ---------- falling snow: a box of flakes that follows the camera ----------
   {

@@ -28,6 +28,7 @@ export class World {
     this.onFootfall = null; // (player, foot index) => true when a step leaves a print
     this.bikes = [];    // available bicycles in this chapter
     this.onRideBike = null; // assigned by the game when the chapter opens
+    this.pet = null; // current approach and petting animation, local to this chapter
     this.announce = null; // short on-screen captions for discoveries
     this.cue = null; // one-shot sound from an interaction
     this.sky = null;
