@@ -60,7 +60,8 @@ export class AliPlayer extends Figure {
       fitLeather(body);
       jacketDetails(body.material);
       this.rig.scale.x *= 1.029;
-      this.head.scale.set(1.064, 1.025, 1.053);
     }
+    // Match the effective UVA head width, including the jacket rig scale.
+    this.head.scale.set(this.hero ? 1.064 : 1.064 * 1.029, 1.025, 1.053);
   }
 }

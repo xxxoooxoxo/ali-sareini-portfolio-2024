@@ -1,7 +1,7 @@
 // Chapter 3. The presenters stand between the two screens on the long wall.
 // All measurements are metres, with the audience facing north (-Z).
 import * as THREE from 'three';
-import { rgb, addLight, drawTex } from '../engine/look.js';
+import { rgb, addLight, drawTex, smooth } from '../engine/look.js';
 import { World } from '../engine/world.js';
 import { Bake } from '../engine/bake.js';
 import { Figure } from '../engine/figure.js';
@@ -196,7 +196,7 @@ export function buildYc({inventory}={}) {
   world.opening={
     actor(ali,time) {
       // Keep the player's weight shift and planted shoes during the cutaway.
-      ali.place(-.65,RISER.top,PITCH_Z-.10,-.17);
+      ali.place(-.65,RISER.top,PITCH_Z-.10,-.06);
       if (ali.founder === true) {
         ali.idle(time);
         const breath = Math.sin(1.52*time);
@@ -204,10 +204,14 @@ export function buildYc({inventory}={}) {
         ali.bones.RightArm.rotateX(.028*breath);
         ali.bones.LeftForeArm.rotateX(-.035*Math.sin(1.52*time-.47));
       }
-      ali.head.rotateY(-.068+.107*Math.sin(time*.92));
-      ali.head.rotateZ(-.036);
-      ali.head.rotateX(.021+.026*Math.sin(2.1*time));
-      ali.expression(time, .73+.15*Math.sin(1.65*time), .24+.09*Math.sin(1.65*time));
+      // Look out at the audience, then briefly acknowledge the speaker.
+      // The eyes lead the head into the turn and back.
+      const glance = t => smooth(2.45,2.83,t) * (1-smooth(3.78,4.26,t));
+      const turn = glance(time);
+      ali.head.rotateY(.07 + .29*turn);
+      ali.head.rotateZ(-.044 + .028*turn);
+      ali.head.rotateX(.032 + .035*turn*Math.sin(5.5*time));
+      ali.expression(time, .36 + .32*turn, 0, .55*glance(time+.14));
     },
     pos:[.23,1.585,3.85], look:[.018,1.665,PITCH_Z], portraitLook:[-.35,1.44,PITCH_Z],
     drift:[.34,.012,-.53], lookDrift:[-.04,-.018,0],

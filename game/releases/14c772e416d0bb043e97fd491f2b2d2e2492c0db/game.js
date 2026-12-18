@@ -534,7 +534,7 @@ async function startGame(BUILDERS, first, loading) {
     if (world.opening && (shot.on || shot.blend < 1)) frameOpening(dt);
     if (shot.on && world.opening.actor) {
       player.figure.root.visible = true;
-      world.opening.actor(player.figure, time);
+      world.opening.actor(player.figure, shot.t);
     }
     const tagging=input.gear===CAT_TOSS;
     const activeGear=tagging ? catToss : weapons;
@@ -566,6 +566,7 @@ async function startGame(BUILDERS, first, loading) {
     const pressed = input.consumeInteraction();
     const exploring = !shot.on && !inside && $('title').classList.contains('off') && !$('fade').classList.contains('on');
     const punchPressed = input.consumePunch(combat.ready(dt));
+    if (punchPressed || !exploring) world.pet = null;
     if (!riding) combat.update(dt, exploring && punchPressed);
     for (const tick of world.ticks) tick(time, dt, player);
     if (checkpoint && shot.on && world.opening.actor) checkpoint.visible = false;
@@ -577,10 +578,13 @@ async function startGame(BUILDERS, first, loading) {
       hud.updateMap(world, player, time, shot.on, rig.yaw + Math.PI / 2 + (axes.lookBack ? Math.PI : 0));
       return;
     }
-    const target = exploring && player.grounded ? nearestInteraction(world.interactions, player.pos) : null;
-    if (target && pressed === target) target.act(player);
+    const target = exploring && !world.pet && player.grounded ? nearestInteraction(world.interactions, player.pos) : null;
+    if (target && pressed === target) {
+      target.act(player);
+      if (world.pet && input.gear) input.selectGear(0);
+    }
     input.offerInteraction(riding ? dismountAction : target?.label && !$('fade').classList.contains('on') ? target : null);
-    const mark = exploring && !riding && nearestInteraction(world.interactions, player.pos, 16);
+    const mark = exploring && !riding && !world.pet && nearestInteraction(world.interactions, player.pos, 16);
     // Once the named action is on screen leave the object itself clear,
     // especially the board you have just drawn on and the laptop display.
     actionMark.visible = Boolean(!target && mark && mark.kind !== 'souvenir');

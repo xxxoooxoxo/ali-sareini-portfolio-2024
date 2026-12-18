@@ -171,11 +171,48 @@ function shadeShirt(mesh, bones) {
   mesh.material = ownColourFill(material);
 }
 
+// The head keeps the same painted atlas and response to light in both outfits.
+function shadePlayerMesh(o) {
+  o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: 0xffffff });
+  if (o.material.map) o.material.map.colorSpace = THREE.NoColorSpace;
+  o.material.userData.characterMaterial = true;
+  if (o.name !== 'Ali_Body') {
+    // Keep detail under the visor without applying the jacket's reflection
+    // to the irises, rims and eyebrows. The head and eye inserts share it.
+    o.material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float sky = max(0., dot(normal, vec3(-.30,.84,.44)));
+        outgoingLight = max(outgoingLight, diffuseColor.rgb * (.61 + .18 * sky));
+        #include <opaque_fragment>
+      `);
+    };
+    return;
+  }
+  // The leather atlas bottoms out at 10–20 / 255. Under a tree the
+  // silhouette lost both sleeves. Give dark folds a soft sky reflection
+  // and the turned edge of a shoulder a narrow, warmer highlight.
+  o.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float leather = 1. - smoothstep(.10, .35, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+      float sky = max(0., dot(normal, vec3(-.30, .84, .44)));
+      float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+      outgoingLight = max(outgoingLight, diffuseColor.rgb * .56);
+      outgoingLight += leather * (diffuseColor.rgb * (.42 + sky * .85)
+        + vec3(.14, .128, .112) * edge + vec3(.028, .037, .052) * sky);
+      #include <opaque_fragment>
+    `);
+  };
+}
+
 // The Blender exports contain calibrated sRGB fabric and skin maps.
 // Convert their linear vertex paint once to the game's display-space palette.
 for (const {scene} of Object.values(founders)) {
   scene.traverse(mesh => {
     if (!(mesh instanceof THREE.SkinnedMesh)) return;
+    if (mesh.name === 'Ali_Face' || mesh.name === 'Ali_Eyes') {
+      shadePlayerMesh(mesh);
+      return;
+    }
     const {map} = mesh.material;
     if (map) map.colorSpace = THREE.NoColorSpace;
     const paint = mesh.geometry.attributes.color;
@@ -476,7 +513,7 @@ export class Figure {
     }
   }
 
-  expression(time, smile, speech = 0) {
+  expression(time, smile, speech = 0, gazeTarget) {
     if (!this.faceMesh) return;
     const { morphTargetDictionary: keys, morphTargetInfluences: pose } = this.faceMesh;
     // Close the lids to a shared seam and relax the cheeks during the blink.
@@ -490,7 +527,7 @@ export class Figure {
     pose[keys.BrowRaise] = .14 + .08*Math.sin(1.64*time) + .43*speech;
     // Gaze shifts precede the slower movement of the head.
     const glance = this.freeHands ? 1.27 : .96;
-    const gaze = .54*Math.tanh(5*Math.sin(glance*time+.25)) + .13*Math.sin(3.1*time);
+    const gaze = gazeTarget ?? (.54*Math.tanh(5*Math.sin(glance*time+.25)) + .13*Math.sin(3.1*time));
     const { morphTargetDictionary: eyes, morphTargetInfluences: look } = this.eyes;
     look[eyes.LookLeft] = Math.max(0, -gaze);
     look[eyes.LookRight] = Math.max(0, gaze);
@@ -501,28 +538,12 @@ export class Figure {
       if (!(o instanceof THREE.Mesh)) return;
       if (o.name === 'Ali_Hands') {
         this.freeHands = o;
-        o.material = new THREE.MeshLambertMaterial({vertexColors:true, color:new THREE.Color(.76,.76,.75), side:THREE.DoubleSide});
+        o.material = new THREE.MeshLambertMaterial({vertexColors:true, color:new THREE.Color(.88,.92,.92), side:THREE.DoubleSide});
         o.material.userData.characterMaterial = true;
         this.meshes.push(o);
         return;
       }
-      o.material = new THREE.MeshLambertMaterial({ map: o.material.map, color: 0xffffff });
-      if (o.material.map) o.material.map.colorSpace = THREE.NoColorSpace;
-      // The leather atlas bottoms out at 10–20 / 255. Under a tree the
-      // silhouette lost both sleeves. Give dark folds a soft sky reflection
-      // and the turned edge of a shoulder a narrow, warmer highlight.
-      o.material.onBeforeCompile = shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-          float leather = 1. - smoothstep(.10, .35, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
-          float sky = max(0., dot(normal, vec3(-.30, .84, .44)));
-          float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-          outgoingLight = max(outgoingLight, diffuseColor.rgb * .56);
-          outgoingLight += leather * (diffuseColor.rgb * (.42 + sky * .85)
-            + vec3(.14, .128, .112) * edge + vec3(.028, .037, .052) * sky);
-          #include <opaque_fragment>
-        `);
-      };
-      o.material.userData.characterMaterial = true;
+      shadePlayerMesh(o);
       this.meshes.push(o);
     });
   }
@@ -907,14 +928,15 @@ export class Figure {
   }
   setHipHeight(y) { this.root.updateMatrixWorld(true); const v = this.root.worldToLocal(this.pelvis.getWorldPosition(new THREE.Vector3())); this.rig.position.y += y - v.y; this.root.updateMatrixWorld(true); }
   // Bend an arm so the wrist reaches a point in the figure's own space.
-  reach(side, target) {
+  reach(side, target, pole = null) {
     const arm = this.bones[side + 'Arm'], fore = this.bones[side + 'ForeArm'], goal = new THREE.Vector3(...target);
     for (let pass = 0; pass < 4; pass++) {
       const shoulder = this.localJoint(side + 'Arm'), elbow = this.localJoint(side + 'ForeArm'), wrist = this.localJoint(side + 'Hand');
       if (wrist.distanceTo(goal) < 0.0008) break;
       const l1 = shoulder.distanceTo(elbow), l2 = elbow.distanceTo(wrist), dir = goal.clone().sub(shoulder), distance = clamp(dir.length(), 0.03, l1 + l2 - 0.002); dir.normalize();
       const along = (l1 * l1 - l2 * l2 + distance * distance) / (2 * distance), height = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-      const bend = new THREE.Vector3(side === 'Left' ? 0.4 : -0.4, -1, -0.1); bend.addScaledVector(dir, -bend.dot(dir)).normalize();
+      const bend = pole?.clone() ?? new THREE.Vector3(side === 'Left' ? 0.4 : -0.4, -1, -0.1);
+      bend.addScaledVector(dir, -bend.dot(dir)).normalize();
       const mid = shoulder.clone().addScaledVector(dir, along).addScaledVector(bend, height), end = shoulder.clone().addScaledVector(dir, distance);
       this.aim(arm, mid.clone().sub(shoulder).toArray()); this.aim(fore, end.sub(mid).toArray());
     }
@@ -922,6 +944,36 @@ export class Figure {
   }
 
   // ------------------------------------------------------------ standing and sitting poses
+  petDog(crown, amount) {
+    const target = this.root.worldToLocal(crown.clone());
+    const ahead = new THREE.Vector3(0,0,1).applyQuaternion(this.root.quaternion);
+    const ankles = this.legs.map(leg => leg.foot.getWorldPosition(new THREE.Vector3()));
+    // Sink through both knees and hinge at the waist. Anchor the soles to
+    // their sampled locations even as the hips move and the jacket turns.
+    this.rig.position.y -= clamp(1.06-target.y,.09,.28)*amount;
+    this.rig.position.z -= .045*amount;
+    this.root.updateMatrixWorld(true);
+    this.moveAnkle('Left', ankles[0], ahead, ahead);
+    this.moveAnkle('Right', ankles[1], ahead, ahead);
+    this.spine.rotateX(.96*amount);
+    this.spine.rotateY(.20*amount);
+    this.head.rotateX(-.08*amount);
+    this.head.rotateY(-.26*amount);
+    const brace = this.localJoint('LeftLeg').add(new THREE.Vector3(.07,.17,.015));
+    this.reach('Left', this.localJoint('LeftHand').lerp(brace,amount).toArray());
+    // The finger pads sit about ten centimetres beyond the wrist. Lift the
+    // hand over the muzzle on the way in and out, then turn the palm down.
+    target.z -= .10;
+    target.y += .039 + .30*(1-amount);
+    this.reach('Right',this.localJoint('RightHand').lerp(target,amount).toArray(),new THREE.Vector3(-1,-.45,-.3));
+    const hand = this.bones.RightHand;
+    const palm = hand.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+      .multiply(this.root.quaternion)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2+.08));
+    hand.quaternion.slerp(palm,amount);
+    return this.grips();
+  }
+
   // Layer a jab over the gait sampled this frame. The height is measured from
   // the player's feet so the hand can angle down toward a seated person.
   punchPose(lift, extension, height, distance = 1) {

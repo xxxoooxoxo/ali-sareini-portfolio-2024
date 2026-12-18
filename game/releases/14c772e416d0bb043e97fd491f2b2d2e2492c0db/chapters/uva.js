@@ -12,6 +12,7 @@ import { Props } from '../engine/props.js';
 import { Bake } from '../engine/bake.js';
 import { addPickup } from '../engine/interactions.js';
 import { uvaTexture, uvaBrick, uvaDetail } from './uva-textures.js';
+import { PAVILIONS, PAVILION_WIDTH, TERRACES, roomSections } from './uva-colonnade.js';
 import { memories } from '../story.js';
 import { placeRadio } from '../engine/portable-radio.js';
 import { addLooseLeaves } from '../engine/ground-details.js';
@@ -32,7 +33,6 @@ function strip(xa,xb,rows,mat,tile,lift=0){
   for(let i=0;i<p.count;i++){const z=p.getZ(i),d=(terrace(z+.01)-terrace(z-.01))/.02,v=new THREE.Vector3(0,1,-d).normalize();n.setXYZ(i,v.x,v.y,v.z);}
   return mesh;
 }
-const PAVILIONS = [60, 34, 8, -18, -42]; // where the five pavilions on each side stand, along z
 
 function playCatch(world, thrower, receiver) {
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .035, 16),
@@ -226,19 +226,35 @@ export function buildUva({ inventory } = {}) {
 
   // ---------- colonnades of student rooms, one run per terrace ----------
   const chimneys = [];
-  for (const side of [-1, 1]) for (const [za, zb, y] of [[47, 76, 0], [-5, 47, 1], [-49, -5, 2]]) {
+  for (const side of [-1, 1]) for (const [za, zb, y] of TERRACES) {
     const len = zb - za, zc = (za + zb) / 2;
-    world.box(1, 3.5, len, [lambert({map:uvaTexture('room',len/6.4,1)}),lambert({map:uvaTexture('room',len/6.4,1)}),brick(.2,len/6.4),brick(.2,len/6.4),brick(.2,.55),brick(.2,.55)], side * 29.5, y + 1.75, zc);
+    // Only one facade at x = ±29. The walkway, roof and collision boundary
+    // continue past the pavilions, but their brickwork replaces the rooms.
+    for (const {start,end,rooms} of roomSections(za,zb)) {
+      const width = end-start, z = (start+end)/2;
+      if (rooms) {
+        const room = lambert({map:uvaTexture('room',rooms,1)});
+        const wall = world.box(1,4.2,width,[room,brick(.31,1.31)],side*29.5,y+2.1,z);
+        // Group the two long faces together, and the four masonry returns.
+        wall.geometry.clearGroups();
+        wall.geometry.addGroup(0,12,0);
+        wall.geometry.addGroup(12,24,1);
+      } else {
+        world.box(1,4.2,width,brick(width/3.2,1.31),side*29.5,y+2.1,z);
+      }
+      const coping = world.box(.10,.43,width,slate,side*28.96,y+4,z);
+      coping.userData.metreUV = 1.2;
+      // The path slopes by half a metre on either side of a terrace joint.
+      stoneBoxes.push([.25,.85,width,side*28.89,y-.125,z]);
+    }
     world.wall(side * 29, side * 30, za, zb);
-    // A continuous stone plinth grounds the actual student-room wall.
-    stoneBoxes.push([.22,.30,len,side*28.88,y+.15,zc]);
-    // Cover the atlas's mossy top margin with a real slate coping at roof scale.
-    const coping=world.box(.10,.43,len,slate,side*28.94,y+3.30,zc);coping.userData.metreUV=1.2;
     whiteBoxes.push([.55,.25,len,side*23.95,y+4.45,zc]);
     whiteBoxes.push([6.25, 0.55, len, side * 27.1, y + 4.48, zc]);
     world.box(6.4,.18,len,slate,side*27.1,y+4.83,zc);
     const ceiling = world.box(5.95,.025,len,lambert({map:uvaDetail('coffers'),emissive:rgb(12,14,17)}),side*27.2,y+4.185,zc);
     ceiling.userData.metreUV=2.4;
+    // Close the gap between this roof and the next terrace's higher ceiling.
+    if (za !== TERRACES.at(-1)[0]) whiteBoxes.push([6.25,.52,.16,side*27.1,y+4.96,za]);
     for (let z = za + 1.6; z < zb; z += 3.2) {
       whiteBoxes.push([1.4,.2,.18,side*24.3,y+4.38,z]);
       if (PAVILIONS.some((pz) => Math.abs(z - pz) < 6.6)) continue; // the pavilions bring their own, taller columns
@@ -255,10 +271,8 @@ export function buildUva({ inventory } = {}) {
     for (const side of [-1, 1]) {
       const y = terrace(z0), x = side * 33.75;
       const sideBrick=brick(3,3);
-      world.box(9.5, 9.5, 13, [pavMat,pavMat,sideBrick,sideBrick,sideBrick,sideBrick], x, y + 4.75, z0);
-      world.wall(side * 29, side * 38.5, z0 - 6.5, z0 + 6.5);
-      // Narrow end piers use masonry at brick scale, not an enlarged facade crop.
-      for(const dz of [-5.85,5.85])world.box(.025,9.2,1.3,brick(.4,2.875),side*28.985,y+4.6,z0+dz);
+      world.box(9.5, 9.5, PAVILION_WIDTH, [pavMat,pavMat,sideBrick,sideBrick,sideBrick,sideBrick], x, y + 4.75, z0);
+      world.wall(side * 29, side * 38.5, z0 - PAVILION_WIDTH/2, z0 + PAVILION_WIDTH/2);
       whiteBoxes.push([10.4, 0.5, 13.9, x, y + 9.6, z0]);
       const roof = new THREE.Mesh(hip, slate);
       roof.scale.set(7.6, 2.8, 10.1); roof.position.set(x, y + 11.25, z0); scene.add(roof);
@@ -385,38 +399,39 @@ export function buildUva({ inventory } = {}) {
     const face = (x,y,z,nx,nz) => (out,u,v,w,h,d,depth=0) =>
       out.push([Math.abs(nz)*w+Math.abs(nx)*d,h,Math.abs(nx)*w+Math.abs(nz)*d,
         x+nz*u+nx*depth,y+v,z-nx*u+nz*depth]);
-    const window = (f,u,v,w=1.2,h=2,shutters=true,lit=false) => {
+    const window = (f,u,v,lit=false) => {
+      const w=1.2, h=2.1;
       f(lit?warmBoxes:glassBoxes,u,v,w,h,.10,.04);
       for(const du of [-w/2,w/2]) f(whiteBoxes,u+du,v,.12,h+.22,.18,.13);
       for(const dv of [-h/2,h/2]) f(whiteBoxes,u,v+dv,w+.3,.12,.22,.15);
       f(whiteBoxes,u,v,.055,h,.12,.18);
       for(const dv of [-h/6,h/6]) f(whiteBoxes,u,v+dv,w,.055,.12,.18);
       f(stoneBoxes,u,v-h/2-.12,w+.48,.16,.42,.16);
-      if(shutters) for(const side of [-1,1]) {
+      for(const side of [-1,1]) {
         f(darkBoxes,u+side*(w/2+.39),v,.5,h+.1,.14,.10);
-        for(let k=0;k<7;k++) f(darkBoxes,u+side*(w/2+.39),v-h/2+.16+k*h/7,.56,.045,.20,.15);
+        for(let k=0;k<7;k++) f(darkBoxes,u+side*(w/2+.39),v-h/2+.16+k*h/7,.46,.045,.04,.18);
       }
     };
-    // Shared door fan texture; avoid per-door material allocations.
-    const fanTex=drawTex(64,32,g=>{
-      g.clearRect(0,0,64,32);g.fillStyle='#c4ad81';g.beginPath();g.arc(32,32,29,Math.PI,2*Math.PI);g.fill();
-      g.strokeStyle='#e9deca';g.lineWidth=3;g.stroke();
-      for(let a=0;a<=Math.PI;a+=Math.PI/6){g.beginPath();g.moveTo(32,32);g.lineTo(32+28*Math.cos(a),32-28*Math.sin(a));g.stroke();}
-    });
-    const fanMat=lambert({map:fanTex,transparent:true,side:THREE.DoubleSide});
-    const fanGeo=new THREE.PlaneGeometry(1.5,.75);
+    // A rectangular transparent plane would mask the light wash above the arch.
+    const fanGeo = new THREE.CircleGeometry(.7,16,0,Math.PI);
+    const fanUV = fanGeo.attributes.uv;
+    for (let i=0; i<fanUV.count; i++) fanUV.setY(i,fanUV.getY(i)*2-1);
+    const fanTrim = new THREE.TorusGeometry(.7,.055,5,16,Math.PI);
     const doorAt=(f,x,y,z,nx,nz)=>{
-      f(doorBoxes,0,1.2,1.25,2.4,.15,.1);
+      f(doorBoxes,0,1.3,1.34,2.6,.15,.1);
       for(const u of [-.73,.73])f(whiteBoxes,u,1.3,.16,2.6,.25,.18);
       f(whiteBoxes,0,2.65,1.65,.14,.3,.18);
-      for(const u of [-.29,.29])for(const v of [.55,1.5]) f(woodBoxes,u,v,.47,.7,.06,.19);
-      f(warmBoxes,.45,1.2,.07,.07,.07,.22);
-      const mesh=new THREE.Mesh(fanGeo,fanMat);mesh.rotation.y=Math.atan2(nx,nz);
-      mesh.position.set(x+nx*.18,y+2.98,z+nz*.18);scene.add(mesh);
+      for(const u of [-.29,.29])for(const v of [.76,1.91]) f(woodBoxes,u,v,.47,.92,.06,.19);
+      f(warmBoxes,.49,1.3,.07,.07,.07,.22);
+      for (const mesh of [new THREE.Mesh(fanGeo,lunetteGlass), new THREE.Mesh(fanTrim,white)]) {
+        mesh.rotation.y=Math.atan2(nx,nz);
+        mesh.position.set(x+nx*.18,y+2.7,z+nz*.18);
+        scene.add(mesh);
+      }
       f(stoneBoxes,0,.08,1.9,.16,.7,.3);
     };
     for(const side of [-1,1]) {
-      for(const [za,zb,y] of [[47,76,0],[-5,47,1],[-49,-5,2]]) {
+      for(const [za,zb,y] of TERRACES) {
         // Balustrade above the student-room arcade.
         for(const dy of [3.95,4.85])for(let z=za;z<zb;z+=.5){
           if(PAVILIONS.some(p=>Math.abs(z+.25-p)<6.4))continue;
@@ -428,16 +443,17 @@ export function buildUva({ inventory } = {}) {
         }
         for(let z=za+3;z<zb-2;z+=6.4){
           if(PAVILIONS.some(p=>Math.abs(z-p)<7))continue;
-          const x=side*28.97,f=face(x,y,z,-side,0);
-          // Student-room doors, glazing and shutters are painted into the facade.
-          // Roof coping and chimney pots.
+          // Chimney pots.
           stoneBoxes.push([1.15,.18,.95,side*29.4,y+6.45,z]);
         }
       }
       PAVILIONS.forEach((z,i)=>{
         const y=terrace(z), x=side*28.97, f=face(x,y,z,-side,0);
-        // Selected upper rooms are occupied, with mullions retained.
-        for(const u of [-3.4,0,3.4])for(const v of [2.3,6.5])window(f,u,v,1.2,2.1,true,i%2===0&&u===3.4&&v>4);
+        // The centre bay downstairs belongs to the door and its fanlight.
+        for (const u of [-3.4,3.4]) window(f,u,2.3);
+        for (const u of [-3.4,0,3.4]) window(f,u,6.5,i%2===0 && u===3.4);
+        const baseWidth = PAVILION_WIDTH/2 - .8;
+        for (const sign of [-1,1]) f(stoneBoxes,sign*(.8+baseWidth/2),.15,baseWidth,.30,.22,.09);
         doorAt(f,x,y,z,-side,0);
         for(const v of [4.7,9.25]) f(whiteBoxes,0,v,13.3,.18,.34,.12);
         for(const u of [-6.25,6.25])f(whiteBoxes,u,4.6,.26,9.2,.25,.12);
@@ -714,7 +730,6 @@ export function buildUva({ inventory } = {}) {
   const animals=new Animals(world);
   animals.dog(7,-2.5,-1.2,{coat:'tan',pose:'sit',scale:.8,friendly:true});
   animals.pigeon(25,15,0,{radius:.5});animals.pigeon(24.5,14.2,1,{radius:.6});
-  bake.shadow(7,-2.5,.7,.35,.45);
   // People placed in each judged view, keeping the central route unobstructed.
   // The last four sit on the Rotunda steps. They face down the steps, so their legs rest on the step below.
   const close=[[1.7,-23,1],[3.2,-26,0],[-10,-9,1],[-8.5,-8.5,1],[17,31,0],[18,34,0],[26.5,-5,0],[27,9,0],[25,31,1],[23,36,0],[-25,8,0],[-25,-18,1],[-6,-51,1],[-4,-54,1],[4,-55,1],[7,-52,1]];

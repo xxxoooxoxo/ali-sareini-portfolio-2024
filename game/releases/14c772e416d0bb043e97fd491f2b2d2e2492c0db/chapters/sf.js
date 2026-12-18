@@ -633,6 +633,7 @@ export function buildSf({ onStoneImpact, onDrive, inventory } = {}) {
     return Math.min(.7, SHORE + edgeAt(a)*(1-u) + edgeAt(a+2)*u - .32);
   }
   const landY = (s) => (s > SHORE ? 0 : s > -3 ? 0.35 : s > -7 ? 0.35 + ((-3 - s) / 4) * 0.9 : 1.25);
+  const pathLift = .03;
   const along = (x, z) => [(x - CAM.x) * AHEAD.x + (z - CAM.z) * AHEAD.z, (x - CAM.x) * RIGHT.x + (z - CAM.z) * RIGHT.z]; // [ahead, right]
   world.ground = (x, z) => landY(along(x, z)[0]);
   {const p=nearCam(-3,-1.7,0);world.post(p.x,p.z,1.2,1.1);}
@@ -666,7 +667,7 @@ export function buildSf({ onStoneImpact, onDrive, inventory } = {}) {
       };
       scene.add(new THREE.Mesh(geo,groundMat));
     };
-    band(SHORE + 0.8, -7, sandTex, 3); band(-7, -340, grassTex, 4); band(-10, -13, pathTex, 3, 0.03);
+    band(SHORE + 0.8, -7, sandTex, 3); band(-7, -340, grassTex, 4); band(-10, -13, pathTex, 3, pathLift);
 
     const SKIN = [[214, 170, 132], [150, 104, 72], [232, 190, 150], [112, 78, 56]], HAIR = [[34, 26, 22], [120, 84, 44], [70, 44, 28], [83, 55, 35]];
     const TOPS = [[[60, 62, 70], 'hoodie'], [[236, 232, 224], 'tee'], [[150, 60, 40], 'tee'], [[58, 84, 120], 'hoodie'], [[70, 110, 80], 'shirt'], [[120, 40, 44], 'stripe']];
@@ -1065,9 +1066,28 @@ export function buildSf({ onStoneImpact, onDrive, inventory } = {}) {
         localRod(s+3.3,t+.3,4.8,s+4.3,t+.3,.12,.004,iron);
       }
     }
-    const dp=nearCam(-12.3,18,0), dog=animals.dog(dp.x,dp.z,turn,{y:1.3,coat:'tan',scale:.7,friendly:true});
-    const wp=nearCam(-12.6,19.3,1.3),walker=Figure.random(701,'shore');walker.place(wp.x,wp.y,wp.z,turn).talk(.4);scene.add(walker.root);
-    walker.root.updateMatrixWorld(true);rod(walker.arms[1].hand.getWorldPosition(new THREE.Vector3()),nearCam(-12.3,18,1.9),.012,dark);
+    // Leave room to crouch beside the dog without standing in the raised curb.
+    const dp=nearCam(-11.5,18,0);
+    const dog=animals.dog(dp.x,dp.z,turn,{y:world.ground(dp.x,dp.z)+pathLift,coat:'tan',scale:.7,friendly:true});
+    const wp=nearCam(-11.8,19.75,landY(-11.8)+pathLift),walker=Figure.random(701,'shore');walker.place(wp.x,wp.y,wp.z,turn).talk(.4);scene.add(walker.root);
+    // Follow the collar through the head tilt, with some slack in the lead.
+    const clip=dog.getObjectByName('clip'),hand=walker.arms[1].hand;
+    const lead=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(),new THREE.Vector3(0,-.095,.5),new THREE.Vector3(0,0,1),
+    ]);
+    const leash=new THREE.Mesh(new THREE.TubeGeometry(lead,10,.009,6,false),dark);
+    leash.name='Dog leash';
+    leash.userData.sfMoving=true;
+    scene.add(leash);
+    const grip=new THREE.Vector3();
+    function followCollar(){
+      clip.getWorldPosition(leash.position);
+      hand.getWorldPosition(grip);
+      leash.lookAt(grip);
+      leash.scale.z=leash.position.distanceTo(grip);
+    }
+    followCollar();
+    world.ticks.push(followCollar);
     animals.roots.forEach(root=>root.userData.sfMoving=true);
     const westRidge=[],westIdx=[];
     for(let i=0;i<=36;i++){const t=-560-Math.sin(i*.34)*25,s=-130+i*12,h=8+29*Math.sin(i/36*Math.PI)+5*hash(i,2,883);for(const y of [-2,h]){const p=nearCam(s,t,y);westRidge.push(...p.toArray());}if(i){const a=i*2;westIdx.push(a-2,a,a-1,a-1,a,a+1);}}

@@ -7,7 +7,6 @@ export function kitTexture(kind='metal') {
  if(cache.has(kind)) return cache.get(kind);
  if(kind==='spokes'){const t=drawTex(128,128,g=>{g.clearRect(0,0,128,128);g.strokeStyle='#b9b8ac';g.lineWidth=1;for(let i=0;i<32;i++){const a=i*Math.PI/16;g.beginPath();g.moveTo(64+Math.sin(a+1)*5,64+Math.cos(a+1)*5);g.lineTo(64+Math.sin(a)*60,64+Math.cos(a)*60);g.stroke();}g.beginPath();g.arc(64,64,60,0,Math.PI*2);g.lineWidth=3;g.stroke();});cache.set(kind,t);return t;}
 
- if(kind==='dogcoat'){const t=drawTex(128,128,g=>{g.fillStyle='#ddd0ae';g.fillRect(0,0,128,128);g.fillStyle='#403a33';g.beginPath();g.ellipse(53,10,44,32,-.1,0,Math.PI*2);g.fill();for(let i=0;i<1600;i++){const x=hash(i,7,2)*128,y=hash(i,9,3)*128;g.strokeStyle=`rgba(35,27,17,${.05+hash(i,2,4)*.15})`;g.beginPath();g.moveTo(x,y);g.lineTo(x+2,y+4);g.stroke();}});cache.set(kind,t);return t;}
  if(SOURCES[kind]) {const t=atlasTexture(SOURCES[kind]);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;cache.set(kind,t);return t;}
  const tex=drawTex(128,128,g=>{
   g.fillStyle='#b9b7b0';g.fillRect(0,0,128,128);
