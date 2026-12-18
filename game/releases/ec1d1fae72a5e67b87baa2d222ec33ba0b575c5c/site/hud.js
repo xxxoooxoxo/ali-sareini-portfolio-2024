@@ -9,10 +9,9 @@ import { makeRadio } from './radio.js';
 /** @param {HTMLElement} stage
  * @param {{playable: (id:string)=>boolean, visit: (index:number)=>void, drive: ()=>void, pause: (paused:boolean)=>void,
  * inventory: ReturnType<typeof import('../engine/inventory.js').makeInventory>,
- * firearms: {enabled:boolean, setEnabled:(value:boolean)=>void},
  * toggleTape: ()=>void, takePhoto: ()=>string,
  * sound: {muted: boolean, playingTape:boolean, setMuted: (value:boolean)=>void}}} controls */
-export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inventory, firearms, toggleTape, takePhoto }) {
+export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inventory, toggleTape, takePhoto }) {
   const style = document.createElement('style');
   style.textContent = hudStyle;
   document.head.append(style);
@@ -67,8 +66,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
           <a target="_blank" rel="noopener noreferrer">Nautilus <span aria-hidden="true">↗</span></a>
           <a target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">↗</span></a>
         </nav>
-        <div class="phone-list phone-audio"><button type="button" role="switch" aria-label="Game sound">Game sound <span aria-hidden="true"></span></button>
-          <button type="button" role="switch" aria-label="Firearms">Firearms <span aria-hidden="true"></span></button></div>
+        <div class="phone-list phone-audio"><button type="button" role="switch" aria-label="Game sound">Game sound <span aria-hidden="true"></span></button></div>
       </section>
       <section class="phone-chapters" hidden><h2 tabindex="-1">Chapters</h2><nav class="phone-list" aria-label="Visit a chapter"></nav>
         <p class="phone-legend"><span>◆ Destination</span><span>✦ Souvenir</span><span>● Interaction</span><span>♪ Radio</span><span>▲ You</span></p></section>
@@ -77,10 +75,20 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
         <div class="bag-items"></div>
         <button class="mixtape" type="button">${icon('tape')}<span><strong></strong><small></small></span></button>
       </section>
+      <section class="phone-fullscreen" hidden><h2 tabindex="-1">Full screen</h2>
+        <p>Launch the game from your Home Screen to play without Safari’s address bar.</p>
+        <ol>
+          <li>In Safari’s page menu, tap <strong>Share</strong>.</li>
+          <li>Choose <strong>Add to Home Screen</strong>. Tap <strong>View More</strong> if it’s hidden.</li>
+          <li>Leave <strong>Open as Web App</strong> on and tap <strong>Add</strong>.</li>
+          <li>Open <strong>AHS</strong> from your Home Screen.</li>
+        </ol>
+      </section>
       <section class="phone-help" hidden><h2 tabindex="-1">Controls</h2>
         <p>Walk into the gold light to change chapters. At Fort Point, walk past the Mustang to reach Nautilus. At your desk, use the action button to ship an update.</p>
         <h3>Touch</h3>
-        <p>Drag on the left to move. Pull past the circle to sprint. Drag on the right to look. Tap an action when you get close.</p>
+        <p class="drag-help">Drag on the left to move. Pull past the circle to sprint. Drag on the right to look. Tap an action when you get close.</p>
+        <p class="pad-help" hidden>Move with the left stick or D-pad. Push the stick past its rim to sprint. Use the right stick to look and hold L to look back. Press R when an action lights up.</p>
         <h3>Keyboard &amp; mouse</h3>
         <dl>
           <dt>WASD / arrows</dt><dd>Move</dd><dt>Shift / Alt</dt><dd>Sprint / walk</dd>
@@ -102,8 +110,9 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     </div>
     <div class="phone-softkeys"><button type="button">Chapters</button><button type="button">Close</button></div>`;
   document.body.append(phone);
-  const [about, directory, bag, help, photo] = phone.querySelectorAll('section');
+  const [about, directory, bag, fullscreen, help, photo] = phone.querySelectorAll('section');
   const radio = makeRadio(hud, phone);
+  stage.querySelector('.gamepad').append(shortcuts, radio.button);
   const pages = phone.querySelectorAll('section');
   const print = photo.querySelector('img'), save = photo.querySelector('a');
   function clearPrint() {
@@ -150,16 +159,6 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
     showSoundSetting();
   });
   let current = -1, lastMapTime = -Infinity, clockTimer = 0, pickupTimer = 0;
-  const firearmsSwitch=about.querySelector('[aria-label="Firearms"]');
-  function showFirearmsSetting(){
-    firearmsSwitch.setAttribute('aria-checked',String(firearms.enabled));
-    firearmsSwitch.querySelector('span').textContent=firearms.enabled?'On':'Off';
-  }
-  showFirearmsSetting();
-  firearmsSwitch.addEventListener('click',()=>{
-    firearms.setEnabled(!firearms.enabled);
-    showFirearmsSetting();
-  });
   const chapterButtons = chapters.map((chapter, index) => {
     const row = document.createElement('button');
     row.type = 'button';
@@ -290,6 +289,7 @@ export function makeSiteHud(stage, { playable, visit, drive, pause, sound, inven
 
   return {
     get isOpen() { return phone.open; },
+    showFullscreenHelp() { openPage(fullscreen); },
     setTraveling(traveling) {
       launcher.disabled = bagLauncher.disabled = radio.button.disabled = traveling;
     },

@@ -6,6 +6,7 @@ import { AliPlayer } from './ali-player.js';
 const makePlayerFigure = look => look.portrait === 'ali' ? new AliPlayer(look) : new Figure(look);
 import { CharacterMotor, MOTION } from './movement.js';
 import { makeMouseLook, makePressBuffer } from './mouse-look.js';
+import { makeGamepad } from './gamepad.js';
 import { CAT_TOSS } from './weapon-models.js';
 
 const GAME_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','AltLeft','AltRight','Space','KeyC','KeyE','KeyR','KeyQ','KeyJ','KeyL']);
@@ -29,7 +30,6 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
     <button type="button" data-action="punch" aria-label="Punch" aria-keyshortcuts="J" title="Punch (J)">Punch</button>
     <button type="button" data-action="sprint" aria-label="Sprint" aria-keyshortcuts="Shift" aria-pressed="false">Sprint</button>
     <button type="button" data-action="jump" aria-label="Jump" aria-keyshortcuts="Space">Jump</button>`;
-  stage.appendChild(actions);
   const stickPad = document.createElement('div'), thumb = document.createElement('i');
   stickPad.className = 'life-stick';
   stickPad.setAttribute('aria-hidden', 'true');
@@ -45,7 +45,6 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
     <button type="button" data-drive="right" aria-label="Steer right"><kbd>D</kbd> ▶</button></div>
     <button type="button" data-tune aria-label="Tune car radio" aria-keyshortcuts="R" title="Tune car radio (R)"><kbd>R</kbd> <span>FM</span></button>
     <div><button type="button" data-drive="brake"><kbd>S</kbd> Brake</button><button type="button" data-drive="gas"><kbd>W</kbd> <span>Gas</span></button></div>`;
-  stage.append(pedals);
   const heldPedals = new Map();
   const interact = /** @type {HTMLButtonElement} */ (actions.querySelector('[data-action="interact"]'));
   const label = interact.querySelector('span');
@@ -56,6 +55,9 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   actions.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
   const input={keys,stick:{x:0,y:0},lookX:0,lookY:0,zoom:0,used:false,suspended:false,resetVersion:0,gear:0,get touch(){return actions.classList.contains('touch');}};
   const use=()=>{takeControl=true;actions.classList.add('active');if(!input.used){input.used=true;onFirstUse?.();}};
+  const gamepad = makeGamepad(stage, input, use);
+  gamepad.pad.append(actions, pedals);
+  input.gamepad = gamepad;
   const rememberPointer = (e) => {
     actions.classList.toggle('touch', e.pointerType === 'touch');
   };
@@ -67,7 +69,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   const fireButton=/** @type {HTMLButtonElement} */ (actions.querySelector('[data-action="fire"]'));
   const firearmPreference='life-game.firearms-enabled';
   let firearmsEnabled=false;
-  try { firearmsEnabled=localStorage.getItem(firearmPreference)==='1'; } catch { /* Storage is optional. */ }
+  try { localStorage.removeItem(firearmPreference); } catch { /* Storage is optional. */ }
   function nextGear(index) {
     if (firearmsEnabled) return (index + 1) % gearNames.length;
     return index === 0 ? CAT_TOSS : 0;
@@ -94,7 +96,6 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
       if (enabled === firearmsEnabled) return;
       const wasArmed=input.gear!==0 && input.gear!==CAT_TOSS;
       firearmsEnabled=enabled;
-      try { localStorage.setItem(firearmPreference,enabled?'1':'0'); } catch { /* Keep the session preference. */ }
       input.selectGear(input.gear);
       onFirearmsChanged?.(enabled,wasArmed);
     },
@@ -110,7 +111,12 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   gearButton.addEventListener('dblclick',e=>e.stopPropagation());
   gearButton.addEventListener('click',e=>{e.stopPropagation();cycleGear();});
   input.consumeFire = ready => gearPress.consume(ready) || (input.gear===2 && (fireHeld || keys.has('KeyJ')));
-  input.axes=()=>({ahead:Number(held('KeyW','ArrowUp'))-Number(held('KeyS','ArrowDown'))-input.stick.y,right:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))+input.stick.x,run:held('ShiftLeft','ShiftRight')||touchSprint||stickSprint,walk:held('AltLeft','AltRight'),jump:held('Space'),lookBack:held('KeyC')});
+  input.axes=()=>({
+    ahead: Number(held('KeyW','ArrowUp')) - Number(held('KeyS','ArrowDown')) - input.stick.y,
+    right: Number(held('KeyD','ArrowRight')) - Number(held('KeyA','ArrowLeft')) + input.stick.x,
+    run: held('ShiftLeft','ShiftRight') || touchSprint || stickSprint || gamepad.running,
+    walk: held('AltLeft','AltRight'), jump: held('Space'), lookBack: held('KeyC') || gamepad.lookingBack,
+  });
   input.consumeJump=()=>{const value=jumpPending;jumpPending=false;return value;};
   input.consumeControl=()=>{const value=takeControl;takeControl=false;return value;};
   input.consumePunch = punchPress.consume;
@@ -120,7 +126,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
     return action;
   };
   input.reset=()=>{
-    keys.clear(); drags.clear(); heldPedals.clear(); releaseStick();
+    keys.clear(); drags.clear(); heldPedals.clear(); releaseStick(); gamepad.reset();
     input.lookX=input.lookY=input.zoom=0;
     jumpPending=touchSprint=takeControl=tunePending=fireHeld=false;
     gearPress.clear(); punchPress.clear();
@@ -186,7 +192,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   addEventListener('blur',()=>input.reset());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)input.reset();});
   stage.addEventListener('pointerdown',e=>{
-    if(input.suspended || stage.inert || e.target.closest?.('button,.game-actions,.drive-controls,.life-shortcuts'))return;
+    if(input.suspended || stage.inert || e.target.closest?.('button,.gamepad'))return;
     focus();use();rememberPointer(e);
     if(e.pointerType==='mouse' && e.button===0 && !e.ctrlKey && !e.metaKey){
       const captured = mouse.locked();
@@ -201,7 +207,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
     if(mouse.locked())return;
     try{stage.setPointerCapture(e.pointerId);}catch{}
     const r = stage.getBoundingClientRect();
-    const look = e.pointerType !== 'touch' || e.clientX-r.left > r.width/2;
+    const look = e.pointerType !== 'touch' || gamepad.enabled || e.clientX-r.left > r.width/2;
     if (!look) {
       if (stickId !== null) return;
       stickId = e.pointerId;
@@ -246,6 +252,7 @@ export function makeInput(stage,onFirstUse,gearNames,onFirearmsChanged,onMouseUn
   };
   const press = (button, fn) => button.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
+    if (input.suspended || stage.inert) return;
     rememberPointer(e); focus(); use();
     try { button.setPointerCapture(e.pointerId); } catch {}
     fn(e);

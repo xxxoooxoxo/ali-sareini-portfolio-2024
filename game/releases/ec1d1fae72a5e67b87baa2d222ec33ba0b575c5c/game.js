@@ -60,15 +60,18 @@ async function startGame(BUILDERS, first, loading) {
     stage.style.setProperty('--u', height / h + 'px');
   }
   fit();
-  // The fullscreen button also removes the browser chrome.
   const root = document.documentElement;
   const fullButton = $('full');
-  const requestFull = root.requestFullscreen || root['webkitRequestFullscreen'];
+  const installed = navigator['standalone'] || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const canEnter = Boolean(root.requestFullscreen || root['webkitRequestFullscreen']) &&
+    (document.fullscreenEnabled ?? document['webkitFullscreenEnabled']) !== false;
+  const homeScreenHelp = !installed && !canEnter && 'standalone' in navigator;
   const isFull = () => Boolean(document.fullscreenElement || document['webkitFullscreenElement']);
   function reflectFullscreen() {
     if (!fullButton) return;
-    fullButton.hidden = !requestFull;
-    const label = isFull() ? 'Exit full screen' : 'Full screen';
+    fullButton.hidden = installed || !(canEnter || homeScreenHelp);
+    const label = homeScreenHelp ? 'How to play full screen' : isFull() ? 'Exit full screen' : 'Full screen';
+    if (homeScreenHelp) fullButton.setAttribute('aria-haspopup', 'dialog');
     fullButton.title = label + ' (F)';
     fullButton.setAttribute('aria-label', label);
     fullButton.querySelector('path').setAttribute('d', isFull()
@@ -76,10 +79,20 @@ async function startGame(BUILDERS, first, loading) {
       : 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4');
   }
   async function toggleFull() {
+    stage.removeEventListener('pointerup', enterOnTouch, true);
+    if (installed) return;
+    if (homeScreenHelp) return hud.showFullscreenHelp();
     try {
       if (isFull()) await (document.exitFullscreen || document['webkitExitFullscreen'])?.call(document);
-      else await requestFull?.call(root);
+      else if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
+      else root['webkitRequestFullscreen']?.();
     } catch { /* Some embeds display the game but disallow full screen. */ }
+  }
+  // Touch activation arrives on release. Try once and respect an exit or refusal.
+  function enterOnTouch(e) {
+    if (!e.isTrusted || !e.isPrimary || e.pointerType !== 'touch' || input.suspended || stage.inert ||
+        e.target.closest('.life-shortcuts, .life-radio') || isFull()) return;
+    toggleFull();
   }
   let weapons = null;
   const input = makeInput(stage, () => $('hint').classList.add('off'), weaponNames, (enabled, wasArmed) => {
@@ -110,7 +123,6 @@ async function startGame(BUILDERS, first, loading) {
   addEventListener('storage', () => inventory.items());
   inventory.onCollect(item => sound.discovered(item.chapter, item.chapter !== 'office' && tapeUnlocked(inventory)));
   const hud = makeSiteHud(stage, {
-    firearms:input.firearms,
     sound, inventory, toggleTape, takePhoto,
     playable: id => Boolean(BUILDERS[id]),
     visit: index => travel(index),
@@ -428,7 +440,8 @@ async function startGame(BUILDERS, first, loading) {
     input.setVehicle('car'); sound.setDriving(true);
     camera.fov = 65; camera.zoom = zoomFor(); camera.updateProjectionMatrix();
     driving.start(camera); hud.setDriving(true,driving.circuit); hud.updateDrive(driving.motor);
-    const help = input.touch ? 'Hold Gas to drive · arrows to steer' : 'W / S gas and brake · A / D steer';
+    const help = input.gamepad.enabled ? 'Hold Gas to drive · left stick to steer' :
+      input.touch ? 'Hold Gas to drive · arrows to steer' : 'W / S gas and brake · A / D steer';
     card('San Francisco · 1970 Mustang', 'City Drive', help, 3);
   }
 
@@ -475,13 +488,15 @@ async function startGame(BUILDERS, first, loading) {
     if (e.code === 'KeyF') toggleFull();
   });
   reflectFullscreen();
+  if (canEnter && !installed) stage.addEventListener('pointerup', enterOnTouch, true);
   if (fullButton) {
     fullButton.addEventListener('pointerdown', (e) => e.stopPropagation());   // not a drag on the game
-    fullButton.addEventListener('click', (e) => { e.stopPropagation(); toggleFull(); fullButton.blur(); stage.focus(); });
+    fullButton.addEventListener('click', (e) => { e.stopPropagation(); stage.focus({ preventScroll:true }); toggleFull(); });
     fullButton.addEventListener('dblclick', (e) => e.stopPropagation());
   }
 
   function update(dt) {
+    input.gamepad.pan(dt);
     if (titleUntil && time >= titleUntil) { $('title').classList.add('off'); titleUntil = 0; }
     if (captionUntil && time >= captionUntil) { caption.classList.add('off'); captionUntil = 0; }
     if (driving) {
@@ -588,8 +603,14 @@ async function startGame(BUILDERS, first, loading) {
   loading.finish();
   hud.setTraveling(false);
   requestAnimationFrame(() => loading.warm(chapters.filter(chapter => BUILDERS[chapter.id])));
+  let split = input.gamepad.enabled;
   function resize() {
     fit();
+    // A captured thumb can outlive rotation or a change of fold posture.
+    if (split !== input.gamepad.enabled) {
+      split = input.gamepad.enabled;
+      input.reset();
+    }
     // Resizing clears the WebGL buffer. Keep the frozen scene behind the phone
     // when the visitor rotates their device, without advancing the simulation.
     if (hud.isOpen) {

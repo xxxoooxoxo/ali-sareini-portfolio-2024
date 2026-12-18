@@ -50,7 +50,7 @@
   #fade { position: absolute; inset: 0; z-index: 2; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.5s; }
   #fade.on { opacity: 1; }
 </style>
-<meta name="game-revision" content="859d43e4f5eddd19e50e0c3257478e9d92902044">
+<meta name="game-revision" content="ec1d1fae72a5e67b87baa2d222ec33ba0b575c5c">
 </head>
 <body>
 <section id="loading-screen" data-chapter="uva" aria-labelledby="loading-title">
@@ -71,7 +71,7 @@
 </div>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }</script>
 <script type="module" onerror="document.getElementById('loading-screen').dataset.state='error'">
-import('./game/releases/859d43e4f5eddd19e50e0c3257478e9d92902044/main.js').catch(error => {
+import('./game/releases/ec1d1fae72a5e67b87baa2d222ec33ba0b575c5c/main.js').catch(error => {
   document.getElementById('loading-screen').dataset.state = 'error';
   console.error(error);
 });
